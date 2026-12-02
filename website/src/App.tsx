@@ -2,13 +2,15 @@ import type { ReactNode } from 'react';
 
 import { Bar, Download, Footer, StoreBadge } from './components/Chrome';
 import { Cluster } from './components/Cluster';
+import { Fade, Reveal, useMotion } from './components/motion';
+import { SceneLayer } from './components/SceneLayer';
 import { SnapCard, Splits } from './components/Widgets';
 import { REPO } from './site';
 
-/** A phone screen from the app: a real screenshot with the phone's rounded corners. */
-function Screen({ src, alt, caption }: { src: string; alt: string; caption?: string }) {
+/** A phone screen from the app: a real screenshot with the phone's rounded corners. `depth` sets its parallax. */
+function Screen({ src, alt, caption, depth = 0 }: { src: string; alt: string; caption?: string; depth?: number }) {
   return (
-    <figure className="screen">
+    <figure className="screen" data-depth={depth || undefined} style={{ '--depth': depth } as React.CSSProperties}>
       <img src={`/img/app/${src}.webp`} width={540} height={1169} loading="lazy" alt={alt} />
       {caption ? <figcaption>{caption}</figcaption> : null}
     </figure>
@@ -18,7 +20,7 @@ function Screen({ src, alt, caption }: { src: string; alt: string; caption?: str
 /** Term on the left, what it means on the right, a hairline between rows. */
 function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
-    <dl className="facts">
+    <dl className="facts" data-reveal="">
       {rows.map(([k, v]) => (
         <div key={k}>
           <dt>{k}</dt>
@@ -30,38 +32,66 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 export default function App() {
+  useMotion();
   return (
     <div className="page">
       <a className="skip" href="#main">
         Skip to content
       </a>
 
+      <SceneLayer />
       <Bar onHome />
 
+      {/* Sections with data-stage are windows onto the 3D layer; .solid sections scroll over it. */}
       <main id="main">
-        <section className="hero">
-          <Cluster />
+        <section className="hero window" data-stage="0" data-aura="1,0,0" data-shift="0.24,0.02" data-shift-m="0,-0.2">
           <div className="hero-copy">
-            <h1>Your handlebar, as an instrument cluster.</h1>
-            <p className="lede">
-              CyDrip is a free, open-source ride and run tracker for Android. Big live numbers, a 3D map of the
-              streets around you, and GPS that keeps recording with the screen off.
-            </p>
-            <div className="install-row">
-              <StoreBadge />
-              <Download />
-            </div>
-            <p className="hero-note">Free. No account, no ads. Your rides stay on your phone.</p>
+            <Reveal as="h1">Your handlebar, as an instrument cluster.</Reveal>
+            <Fade delay={500}>
+              <p className="lede">
+                CyDrip is a free, open-source ride and run tracker for Android. Big live numbers, a 3D map of the
+                streets around you, and GPS that keeps recording with the screen off.
+              </p>
+            </Fade>
+            <Fade delay={700}>
+              <div className="install-row">
+                <StoreBadge />
+                <Download />
+              </div>
+              <p className="hero-note">Free. No account, no ads. Your rides stay on your phone.</p>
+            </Fade>
           </div>
         </section>
 
-        <section id="ride" className="feature">
-          <div className="feature-copy">
-            <h2>Big enough to read at 30&nbsp;km/h.</h2>
-            <p>
-              Your speed fills the screen, with distance and ride time right under it. A tilted 3D map of the
-              streets around you follows along, built from OpenStreetMap.
+        <section className="manifesto window" data-stage="1" data-aura="1,0,0.12" data-shift="0,-0.1" data-shift-m="0,-0.12">
+          <Reveal as="p" className="manifesto-line">
+            Six triangles make the mark. The seventh is you.
+          </Reveal>
+          <Fade delay={300}>
+            <p className="manifesto-note">
+              Seven links, one chain. The one in the middle is the arrow you follow on the map when you ride.
             </p>
+          </Fade>
+        </section>
+
+        <section className="drive window" data-stage="2" data-aura="0.15,0,1" data-shift="0,0.24" data-shift-m="0,0.2">
+          <Fade>
+            <Cluster />
+          </Fade>
+          <Fade delay={200}>
+            <p className="drive-note">The screen on your handlebar. Every number updates once a second, from GPS.</p>
+          </Fade>
+        </section>
+
+        <section id="ride" className="feature solid">
+          <div className="feature-copy">
+            <Reveal>Big enough to read at 30 km/h.</Reveal>
+            <Fade>
+              <p>
+                Your speed fills the screen, with distance and ride time right under it. A tilted 3D map of the
+                streets around you follows along, built from OpenStreetMap.
+              </p>
+            </Fade>
             <Facts
               rows={[
                 ['Live numbers', 'Speed, distance and ride time, every second. Average and max speed, climb and calories.'],
@@ -72,35 +102,41 @@ export default function App() {
             />
           </div>
           <div className="feature-media pair">
-            <Screen src="streets" alt="Riding at 27.6 km/h with the 3D street map above the numbers" />
-            <Screen src="simple" alt="Simple view: the route on a road grid, no map needed" caption="Simple view" />
+            <Screen src="streets" depth={40} alt="Riding at 27.6 km/h with the 3D street map above the numbers" />
+            <Screen src="simple" depth={110} alt="Simple view: the route on a road grid, no map needed" caption="Simple view" />
           </div>
         </section>
 
-        <section id="where-to" className="feature">
+        <section id="where-to" className="feature solid">
           <div className="feature-copy">
-            <h2>Pick a place. Follow the blue line.</h2>
-            <p>
-              Search for a place, street or landmark and see the whole route, with its distance and roughly how long
-              it takes, before you set off. On the way, the next turn and how far away it is stay at the top of the
-              screen. Take a different road and CyDrip plans a new route from where you are.
-            </p>
-            <p className="aside">Rides get cycling routes. Runs get walking routes that can use footpaths.</p>
+            <Reveal>Pick a place. Follow the blue line.</Reveal>
+            <Fade>
+              <p>
+                Search for a place, street or landmark and see the whole route, with its distance and roughly how
+                long it takes, before you set off. On the way, the next turn and how far away it is stay at the top
+                of the screen. Take a different road and CyDrip plans a new route from where you are.
+              </p>
+            </Fade>
+            <Fade>
+              <p className="aside">Rides get cycling routes. Runs get walking routes that can use footpaths.</p>
+            </Fade>
           </div>
           <div className="feature-media trio">
-            <Screen src="search" alt="Searching for Bangalore Palace in Where to?" caption="Search" />
-            <Screen src="plan" alt="The planned route to Bangalore Palace, 4.7 km, about 17 minutes by bike" caption="Plan" />
-            <Screen src="turn" alt="Riding with the next turn, 350 m, shown above the map" caption="Ride" />
+            <Screen src="search" depth={20} alt="Searching for Bangalore Palace in Where to?" caption="Search" />
+            <Screen src="plan" depth={90} alt="The planned route to Bangalore Palace, 4.7 km, about 17 minutes by bike" caption="Plan" />
+            <Screen src="turn" depth={50} alt="Riding with the next turn, 350 m, shown above the map" caption="Ride" />
           </div>
         </section>
 
-        <section id="recording" className="feature feature-text">
+        <section id="recording" className="feature feature-text solid">
           <div className="feature-copy">
-            <h2>Lock the screen. It keeps recording.</h2>
-            <p>
-              Put your phone in your pocket or switch to another app. GPS keeps going until you say you’re done, and
-              Android shows a notification the whole time so you know it’s on.
-            </p>
+            <Reveal>Lock the screen. It keeps recording.</Reveal>
+            <Fade>
+              <p>
+                Put your phone in your pocket or switch to another app. GPS keeps going until you say you’re done,
+                and Android shows a notification the whole time so you know it’s on.
+              </p>
+            </Fade>
           </div>
           <Facts
             rows={[
@@ -111,50 +147,60 @@ export default function App() {
           />
         </section>
 
-        <section id="run" className="feature">
-          <div className="feature-copy">
-            <h2>On a run, the big number is your pace.</h2>
-            <p>
-              Minutes per kilometre instead of km/h, with a split for every kilometre afterwards. The screen sleeps on
-              runs, so the phone can stay in your pocket.
-            </p>
-          </div>
-          <div className="feature-media">
-            <Splits />
+        <section id="run" className="run window" data-stage="3" data-aura="0.35,0.2,0" data-shift="0.26,0" data-shift-m="0,-0.24">
+          <div className="run-copy">
+            <Reveal>On a run, the big number is your pace.</Reveal>
+            <Fade>
+              <p>
+                Minutes per kilometre instead of km/h, with a split for every kilometre afterwards. The screen sleeps
+                on runs, so the phone can stay in your pocket.
+              </p>
+            </Fade>
+            <Fade delay={150}>
+              <Splits />
+            </Fade>
           </div>
         </section>
 
-        <section id="after" className="feature">
+        <section id="after" className="feature solid">
           <div className="feature-copy">
-            <h2>Every ride, mapped and kept.</h2>
-            <p>
-              Each activity gets its route, speed and elevation charts. Stats sets this week against last, with an
-              8-week chart, totals, personal bests and your streak.
-            </p>
-            <div className="snap">
-              <SnapCard />
-              <div>
-                <h3>Snap</h3>
-                <p>
-                  Turn any ride or run into a share image of your route and numbers. Four styles, including a
-                  transparent sticker for your own photos, in story or square.
-                </p>
+            <Reveal>Every ride, mapped and kept.</Reveal>
+            <Fade>
+              <p>
+                Each activity gets its route, speed and elevation charts. Stats sets this week against last, with an
+                8-week chart, totals, personal bests and your streak.
+              </p>
+            </Fade>
+            <Fade>
+              <div className="snap">
+                <div className="snap-tilt" data-depth="60" style={{ '--depth': 60 } as React.CSSProperties}>
+                  <SnapCard />
+                </div>
+                <div>
+                  <h3>Snap</h3>
+                  <p>
+                    Turn any ride or run into a share image of your route and numbers. Four styles, including a
+                    transparent sticker for your own photos, in story or square.
+                  </p>
+                </div>
               </div>
-            </div>
+            </Fade>
           </div>
           <div className="feature-media pair">
-            <Screen src="activity" alt="An activity: the route, 1.51 km in 3 minutes 56 seconds, and its stats" />
-            <Screen src="stats" alt="Stats: 1.5 km this week, with streak and totals" />
+            <Screen src="activity" depth={30} alt="An activity: the route, 1.51 km in 3 minutes 56 seconds, and its stats" />
+            <Screen src="stats" depth={100} alt="Stats: 1.5 km this week, with streak and totals" />
           </div>
         </section>
 
-        <section id="privacy" className="feature feature-text">
+        <section id="privacy" className="feature feature-text solid">
           <div className="feature-copy">
-            <h2>Your rides stay on your phone.</h2>
-            <p>
-              There’s nothing to sign up for and no server of ours to send your rides to. Read exactly what the app
-              does in the <a href="/privacy">privacy policy</a>, or in the code itself.
-            </p>
+            <Reveal>Your rides stay on your phone.</Reveal>
+            <Fade>
+              <p>
+                There’s nothing to sign up for and no server of ours to send your rides to. Read exactly what the app
+                does in the <a href="/privacy">privacy policy</a>, or in the code itself.
+              </p>
+            </Fade>
           </div>
           <Facts
             rows={[
@@ -171,31 +217,33 @@ export default function App() {
           />
         </section>
 
-        <section id="install" className="install">
-          <h2>Install CyDrip</h2>
-          <ol className="steps">
-            <li>
-              <h3>Get the app</h3>
-              <p>From the PhonePe Appstore, which also keeps it up to date.</p>
-              <StoreBadge />
-              <p className="steps-or">
-                Or download the APK from GitHub and open it. Android asks you to allow installs from your browser the
-                first time.
-              </p>
-              <Download />
-            </li>
-            <li>
-              <h3>Allow location</h3>
-              <p>“While using the app” is all CyDrip needs. It asks when you start your first ride.</p>
-            </li>
-            <li>
-              <h3>Mount it and ride</h3>
-              <p>
-                If your phone closes apps to save battery, set CyDrip’s battery use to Unrestricted, and on Xiaomi,
-                Redmi and POCO phones turn on Autostart.
-              </p>
-            </li>
-          </ol>
+        <section id="install" className="install window" data-stage="4" data-aura="0.35,1,0" data-shift="0,-0.13" data-shift-m="0,-0.17">
+          <div className="install-body">
+            <Reveal>Install CyDrip</Reveal>
+            <ol className="steps">
+              <li data-reveal="">
+                <h3>Get the app</h3>
+                <p>From the PhonePe Appstore, which also keeps it up to date.</p>
+                <StoreBadge />
+                <p className="steps-or">
+                  Or download the APK from GitHub and open it. Android asks you to allow installs from your browser
+                  the first time.
+                </p>
+                <Download />
+              </li>
+              <li data-reveal="" style={{ '--d': '120ms' } as React.CSSProperties}>
+                <h3>Allow location</h3>
+                <p>“While using the app” is all CyDrip needs. It asks when you start your first ride.</p>
+              </li>
+              <li data-reveal="" style={{ '--d': '240ms' } as React.CSSProperties}>
+                <h3>Mount it and ride</h3>
+                <p>
+                  If your phone closes apps to save battery, set CyDrip’s battery use to Unrestricted, and on Xiaomi,
+                  Redmi and POCO phones turn on Autostart.
+                </p>
+              </li>
+            </ol>
+          </div>
         </section>
       </main>
 

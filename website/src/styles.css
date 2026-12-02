@@ -23,6 +23,7 @@
   --gutter: clamp(16px, 4vw, 48px);
   /* Space above and below each section's hairline. */
   --gap: clamp(56px, 7vw, 96px);
+  --inline: max(var(--gutter), calc((100% - var(--max)) / 2 + var(--gutter)));
   color-scheme: dark;
 }
 
@@ -239,15 +240,86 @@ p {
   }
 }
 
-/* ---------- hero: the ride screen ---------- */
-.hero {
+/* ---------- the 3D layer and the sections over it ---------- */
+.scene-layer {
+  position: fixed;
+  inset: 0;
+  height: 100lvh;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.scene-still {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: clamp(32px, 5vw, 80px);
-  align-items: end;
-  max-width: var(--max);
-  margin: 0 auto;
-  padding: clamp(28px, 5vw, 64px) var(--gutter) 0;
+  place-items: center;
+  height: 100%;
+  background: radial-gradient(40% 40% at 50% 45%, rgba(61, 139, 255, 0.22), transparent 70%);
+}
+
+.scene-still-mark {
+  width: min(40vw, 260px);
+  fill: rgba(244, 245, 246, 0.12);
+}
+
+main,
+.foot,
+.bar {
+  position: relative;
+  z-index: 1;
+}
+
+.bar {
+  position: sticky;
+  z-index: 5;
+}
+
+/* Windows let the 3D layer show through; solid sections slide over it like a curtain. */
+.window {
+  position: relative;
+  padding-inline: var(--inline);
+}
+
+.solid {
+  position: relative;
+  background: var(--ink);
+}
+
+.solid::before,
+.solid::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(80px, 14vh, 160px);
+  pointer-events: none;
+}
+
+.solid::before {
+  bottom: 100%;
+  background: linear-gradient(to bottom, transparent, var(--ink));
+}
+
+.solid::after {
+  top: 100%;
+  background: linear-gradient(to top, transparent, var(--ink));
+}
+
+/* Two solid sections in a row share one block of black, so only the outer edges fade. */
+.solid + .solid::before,
+.solid:has(+ .solid)::after {
+  display: none;
+}
+
+/* ---------- hero ---------- */
+.hero {
+  display: flex;
+  align-items: center;
+  min-height: calc(100svh - 64px);
+  padding-block: 48px;
+}
+
+.hero-copy {
+  width: min(100%, 600px);
 }
 
 .cluster {
@@ -284,7 +356,7 @@ p {
   align-items: baseline;
   gap: 0.06em;
   margin: 0.04em 0 0.02em;
-  font-size: clamp(150px, 20vw, 290px);
+  font-size: clamp(130px, 21vw, 300px);
   line-height: 0.9;
 }
 
@@ -345,13 +417,18 @@ p {
 
 .hero-copy {
   display: grid;
-  gap: 24px;
-  padding-bottom: 8px;
+  gap: 28px;
+}
+
+.hero-copy > div {
+  display: grid;
+  gap: 16px;
 }
 
 .hero-copy h1 {
-  font-size: clamp(44px, 4.6vw, 64px);
-  line-height: 0.98;
+  font-size: clamp(54px, 7.2vw, 108px);
+  line-height: 0.94;
+  letter-spacing: -0.01em;
 }
 
 .lede {
@@ -364,26 +441,107 @@ p {
   color: var(--fog);
 }
 
-@media (max-width: 960px) {
+@media (max-width: 760px) {
+  /* The chain hangs above the words on a phone. */
   .hero {
-    grid-template-columns: 1fr;
-    gap: 40px;
+    align-items: flex-end;
+    padding-top: 38svh;
   }
+}
 
+@media (max-width: 960px) {
   .cluster-speed {
     font-size: clamp(120px, 40vw, 300px);
   }
 }
 
-/* On a phone, keep the install buttons close to the top: the four small numbers can go. */
 @media (max-width: 520px) {
   .cluster-four {
-    display: none;
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 20px;
   }
+}
 
-  .cluster-pair {
-    border-bottom: 0;
-    padding-bottom: 0;
+/* ---------- the mark, the road, the loop ---------- */
+.manifesto {
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  gap: 20px;
+  min-height: 120svh;
+  padding-bottom: 14svh;
+  text-align: center;
+}
+
+.manifesto-line {
+  max-width: 14em;
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: clamp(44px, 6.4vw, 96px);
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+.manifesto-note {
+  margin: 0 auto;
+  max-width: 30em;
+  color: #c9cdd2;
+}
+
+.drive {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 32px;
+  min-height: 130svh;
+}
+
+.drive > div:first-child {
+  position: relative;
+  width: min(100%, 940px);
+}
+
+/* A pool of shade behind the dashboard so the road's light never runs through the numbers. */
+.drive > div:first-child::before {
+  content: '';
+  position: absolute;
+  inset: -12% -10%;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.55) 60%, transparent);
+}
+
+/* The road shader is brightest at the bottom; a little shade keeps the small numbers crisp over it. */
+.drive .cluster {
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.9);
+}
+
+.drive-note {
+  color: var(--fog);
+  text-align: center;
+}
+
+.run {
+  display: flex;
+  align-items: center;
+  min-height: 130svh;
+}
+
+.run-copy {
+  display: grid;
+  gap: 28px;
+  width: min(100%, 520px);
+}
+
+.run-copy > div > p {
+  font-size: 20px;
+  color: #c9cdd2;
+}
+
+@media (max-width: 760px) {
+  .run {
+    align-items: flex-end;
+    padding-top: 48svh;
+    padding-bottom: 10svh;
   }
 }
 
@@ -393,14 +551,11 @@ p {
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: clamp(40px, 6vw, 96px);
   align-items: center;
-  max-width: var(--max);
-  margin: var(--gap) auto 0;
-  padding: var(--gap) var(--gutter) 0;
-  border-top: 1px solid var(--kerb);
+  padding: var(--gap) var(--inline);
 }
 
-.hero + .feature {
-  margin-top: clamp(64px, 8vw, 112px);
+.solid + .solid {
+  border-top: 1px solid var(--kerb);
 }
 
 .feature-copy {
@@ -651,11 +806,22 @@ p {
 }
 
 /* ---------- install ---------- */
+/* The mark and its ember swirl fill the top of the section; the steps sit below on black. */
 .install {
-  max-width: var(--max);
-  margin: var(--gap) auto 0;
-  padding: var(--gap) var(--gutter) 0;
-  border-top: 1px solid var(--kerb);
+  padding-top: 62svh;
+}
+
+.install-body {
+  position: relative;
+  padding-bottom: var(--gap);
+}
+
+.install-body::before {
+  content: '';
+  position: absolute;
+  inset: -80px calc(-1 * var(--inline)) 0;
+  z-index: -1;
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.88) 80px, var(--ink) 220px);
 }
 
 .steps {
@@ -705,9 +871,8 @@ p {
 
 /* ---------- footer ---------- */
 .foot {
-  max-width: var(--max);
-  margin: var(--gap) auto 0;
-  padding: 32px var(--gutter) 40px;
+  padding: 32px var(--inline) 40px;
+  background: var(--ink);
   border-top: 1px solid var(--kerb);
 }
 
@@ -849,5 +1014,74 @@ p {
 
   .legal-toc {
     position: static;
+  }
+}
+
+/* ---------- motion ---------- */
+/* Headings: each word tips up out of a blur, one after another. */
+.reveal .w {
+  display: inline-block;
+  opacity: 0;
+  filter: blur(14px);
+  transform: perspective(700px) translate3d(0, 0.35em, 0) rotateX(-75deg);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 0.9s ease,
+    filter 1s ease,
+    transform 1.1s cubic-bezier(0.2, 0.75, 0.15, 1);
+  transition-delay: calc(var(--i) * 60ms);
+}
+
+.reveal.is-in .w {
+  opacity: 1;
+  filter: blur(0);
+  transform: none;
+}
+
+/* Everything else marked data-reveal: out of a blur, a little up. */
+[data-reveal] {
+  opacity: 0;
+  filter: blur(10px);
+  transform: translate3d(0, 24px, 0);
+  transition:
+    opacity 0.9s ease,
+    filter 0.9s ease,
+    transform 1s cubic-bezier(0.2, 0.75, 0.15, 1);
+  transition-delay: var(--d, 0ms);
+}
+
+[data-reveal].is-in {
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+
+/* Parallax: each screen drifts by its own depth as it passes the middle of the screen. */
+[data-depth] {
+  transform: translate3d(0, calc(var(--p, 0) * var(--depth) * 1px), 0);
+  will-change: transform;
+}
+
+.snap-tilt {
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  [data-depth] {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal .w,
+  [data-reveal] {
+    opacity: 1;
+    filter: none;
+    transform: none;
+    transition: none;
+  }
+
+  [data-depth] {
+    transform: none;
   }
 }
