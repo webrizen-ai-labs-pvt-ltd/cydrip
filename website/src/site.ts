@@ -3,4 +3,5 @@ export const DOWNLOAD = `${REPO}/releases/latest`;
 export const ISSUES = `${REPO}/issues`;
 export const WEBRIZEN = 'https://webrizen.com';
 export const EMAIL = 'hello@webrizen.com';
-export const STORE = 'https://www.phonepeappstore.com/apps/health-and-fitness/cydrip/com.webrizen.cydrip/';
+/** The official PhonePe Appstore deep link, from the developer console's badge HTML. */
+export const STORE = 'https://indusapp.store/9ra3ywrq';

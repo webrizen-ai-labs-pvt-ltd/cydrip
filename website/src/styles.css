@@ -184,6 +184,29 @@ a {
   box-shadow: var(--shadow);
 }
 
+/* The store badge sits beside the pills; its PNG has its own rounded corners and transparent edge. */
+.store-badge {
+  display: inline-flex;
+  flex: none;
+  border-radius: 12px;
+  transition: transform 0.15s ease;
+}
+
+.store-badge img {
+  display: block;
+  height: 56px;
+  width: auto;
+}
+
+.store-badge:active {
+  transform: scale(0.98);
+}
+
+.store-badge:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+
 .bar .pill {
   height: 40px;
   padding: 0 18px;
@@ -258,6 +281,7 @@ h2 {
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 12px;
   margin-bottom: 40px;
 }
@@ -823,6 +847,10 @@ h2 {
 }
 
 .install-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
   padding: 36px var(--gutter) 0;
 }
 

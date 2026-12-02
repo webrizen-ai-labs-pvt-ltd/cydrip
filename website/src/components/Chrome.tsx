@@ -26,6 +26,15 @@ export function Download({ label = 'Download for Android' }: { label?: string })
   );
 }
 
+/** PhonePe's official badge, used as provided: not recoloured, cropped or redrawn. */
+export function StoreBadge() {
+  return (
+    <a className="store-badge" href={STORE}>
+      <img src="/img/phonepe-appstore.png" width={620} height={198} alt="Download on PhonePe Appstore" />
+    </a>
+  );
+}
+
 /** `onHome` keeps section links as in-page anchors; elsewhere they point back to the landing page. */
 export function Bar({ onHome = false }: { onHome?: boolean }) {
   const at = (hash: string) => (onHome ? hash : `/${hash}`);

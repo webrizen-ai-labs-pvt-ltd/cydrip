@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { Bar, Download, Footer } from './components/Chrome';
+import { Bar, Download, Footer, StoreBadge } from './components/Chrome';
 import { CHAPTERS, Stage } from './components/Stage';
 import { DashWidget, MapWidget, RingsWidget, SnapWidget } from './components/Widgets';
 import { trackScroll } from './scene/scroll';
@@ -83,6 +83,7 @@ export default function App() {
                 streets around you, and GPS that keeps recording with the screen off.
               </p>
               <div className="actions">
+                <StoreBadge />
                 <Download />
                 <a className="pill pill-light" href={REPO}>
                   View the source
@@ -265,7 +266,8 @@ export default function App() {
             </li>
           </ol>
           <div className="install-cta">
-            <Download />
+            <StoreBadge />
+            <Download label="Download the APK" />
           </div>
         </section>
       </main>

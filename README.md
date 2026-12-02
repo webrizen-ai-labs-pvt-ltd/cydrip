@@ -36,8 +36,9 @@ No account, no ads, no tracking. Your rides stay on your phone.
 
 ## Install
 
-Get CyDrip from the [PhonePe Appstore](https://www.phonepeappstore.com/apps/health-and-fitness/cydrip/com.webrizen.cydrip/),
-which also keeps it up to date.
+<a href="https://indusapp.store/9ra3ywrq"><img alt="Download on PhonePe Appstore" src="https://docstore.indusappstore.com/public/external/developerdashboard-static/default_english.png" height="56" /></a>
+
+Get CyDrip from the [PhonePe Appstore](https://indusapp.store/9ra3ywrq), which also keeps it up to date.
 
 Or download the latest APK from [Releases](https://github.com/webrizen-ai-labs-pvt-ltd/cydrip/releases) and open it on
 your Android phone. You may need to allow "Install unknown apps" for your browser.
