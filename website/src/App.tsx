@@ -4,7 +4,7 @@ import { Bar, Download, Footer } from './components/Chrome';
 import { CHAPTERS, Stage } from './components/Stage';
 import { DashWidget, MapWidget, RingsWidget, SnapWidget } from './components/Widgets';
 import { trackScroll } from './scene/scroll';
-import { DOWNLOAD, REPO } from './site';
+import { DOWNLOAD, REPO, STORE } from './site';
 
 
 const SCREENSHOTS = [
@@ -244,15 +244,19 @@ export default function App() {
           <ol className="steps">
             <li>
               <small>Step 01</small>
-              <h3>Download the APK</h3>
+              <h3>Get CyDrip</h3>
               <p>
-                Get the latest version from <a href={DOWNLOAD}>GitHub Releases</a> on your Android phone.
+                Install it from the <a href={STORE}>PhonePe Appstore</a>, which also keeps it up to date. Or download
+                the APK from <a href={DOWNLOAD}>GitHub Releases</a> on your Android phone.
               </p>
             </li>
             <li>
               <small>Step 02</small>
-              <h3>Open it</h3>
-              <p>Android asks you to allow installs from your browser the first time. Allow it, then tap Install.</p>
+              <h3>Open the APK</h3>
+              <p>
+                Only if you downloaded it: Android asks you to allow installs from your browser the first time. Allow
+                it, then tap Install.
+              </p>
             </li>
             <li>
               <small>Step 03</small>

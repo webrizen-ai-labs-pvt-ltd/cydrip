@@ -1,5 +1,5 @@
 // Top bar, footer and the download pill, shared by the landing page and the legal pages.
-import { DOWNLOAD, ISSUES, REPO, WEBRIZEN } from '../site';
+import { DOWNLOAD, ISSUES, REPO, STORE, WEBRIZEN } from '../site';
 import { Mark } from './Mark';
 
 function DownloadIcon() {
@@ -56,6 +56,7 @@ export function Footer() {
           <span>CyDrip</span>
         </a>
         <nav aria-label="Footer">
+          <a href={STORE}>PhonePe Appstore</a>
           <a href={REPO}>GitHub</a>
           <a href={ISSUES}>Report a bug</a>
           <a href="/privacy">Privacy</a>
