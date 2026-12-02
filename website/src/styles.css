@@ -319,7 +319,7 @@ main,
 }
 
 .hero-copy {
-  width: min(100%, 600px);
+  width: min(100%, 540px);
 }
 
 .cluster {
@@ -426,7 +426,7 @@ main,
 }
 
 .hero-copy h1 {
-  font-size: clamp(54px, 7.2vw, 108px);
+  font-size: clamp(54px, 6.3vw, 96px);
   line-height: 0.94;
   letter-spacing: -0.01em;
 }

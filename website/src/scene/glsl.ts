@@ -15,6 +15,7 @@ export const auraVertex = /* glsl */ `void main(){ gl_Position = vec4(position.x
 /** Three moods blended by scroll: iridescent aura, blue light streaks, ember vortex. */
 export const auraFragment = /* glsl */ `
   uniform float uTime, uAura, uVortex, uStreak; uniform vec2 uRes, uCenter;
+  uniform vec2 uPtr, uNovaAt; uniform float uPtrOn, uHeat, uFlash, uNovaAge;
   ${NOISE}
   vec3 iri(float t){ return 0.5 + 0.5*cos(6.28318*(vec3(0.0, 0.33, 0.67) + t)); }
   void main(){
@@ -49,6 +50,21 @@ export const auraFragment = /* glsl */ `
 
     vec3 c = auraCol*uAura + vort*uVortex + strCol*uStreak;
     c *= smoothstep(1.5, 0.15, length(uv*vec2(0.8, 1.0)));
+
+    // A soft light follows the pointer, warming from blue toward white as it moves faster.
+    vec2 sp = (gl_FragCoord.xy - 0.5*uRes)/uRes.y;
+    float dp = length(sp - uPtr);
+    vec3 lamp = mix(vec3(0.15, 0.35, 1.0), vec3(0.9, 0.7, 1.0), uHeat);
+    c += lamp*exp(-dp*dp*(22.0 - uHeat*8.0))*(0.06 + uHeat*0.16)*uPtrOn;
+
+    // Supernova: a white-hot core, a halo of colour, and a shockwave ring racing outward.
+    float dn = length(sp - uNovaAt);
+    float a2 = atan(sp.y - uNovaAt.y, sp.x - uNovaAt.x);
+    vec3 halo = iri(a2*0.16 + uNovaAge*0.4);
+    c += vec3(1.0, 0.95, 1.0)*exp(-dn*dn*26.0)*uFlash*1.1 + halo*exp(-dn*dn*5.0)*uFlash*0.35;
+    float rr = uNovaAge*1.5;
+    float ring = exp(-pow((dn - rr)/(0.012 + uNovaAge*0.05), 2.0))*smoothstep(1.3, 0.0, uNovaAge);
+    c += mix(vec3(0.5, 0.75, 1.0), halo, 0.5)*ring*0.9;
     float grain = (hash(vec3(gl_FragCoord.xy, t)) - 0.5)*0.02;
     gl_FragColor = vec4(c + grain, 1.0);
   }
@@ -100,5 +116,28 @@ export const roadFragment = /* glsl */ `
     float lane = exp(-abs(vW.x)*6.0);
     vec3 c = vec3(0.17, 0.2, 0.27)*line*fade*0.8 + vec3(0.24, 0.55, 1.0)*lane*fade*0.9;
     gl_FragColor = vec4(c*uOpacity, 1.0);
+  }
+`;
+
+export const sparkVertex = /* glsl */ `
+  attribute vec3 aColor; attribute float aAlpha; attribute float aSize;
+  uniform float uScale; varying vec3 vColor; varying float vAlpha;
+  void main(){
+    vec4 mv = modelViewMatrix*vec4(position, 1.0);
+    vColor = aColor; vAlpha = aAlpha;
+    gl_PointSize = aAlpha > 0.0 ? aSize*uScale*(0.35 + 0.65*aAlpha)/max(-mv.z, 0.1) : 0.0;
+    gl_Position = projectionMatrix*mv;
+  }
+`;
+
+/** A spark: a hot white point with a coloured glow, fading as it cools. */
+export const sparkFragment = /* glsl */ `
+  varying vec3 vColor; varying float vAlpha;
+  void main(){
+    float d = length(gl_PointCoord - 0.5);
+    float core = smoothstep(0.18, 0.0, d);
+    float glow = smoothstep(0.5, 0.0, d);
+    vec3 c = vColor*glow*0.9 + vec3(1.0)*core*vAlpha;
+    gl_FragColor = vec4(c*vAlpha, 1.0);
   }
 `;
