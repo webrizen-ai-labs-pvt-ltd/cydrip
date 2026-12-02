@@ -197,7 +197,10 @@ function Links() {
       vel: Array.from({ length: n }, () => new Vector3()),
       base: Array.from({ length: n }, () => new Vector3()), // where the scroll stage wants it
       scale: new Float32Array(n),
-      hitCool: new Float32Array(n),
+      prev: Array.from({ length: n }, () => new Vector3()),
+      moved: Array.from({ length: n }, () => new Vector3()),
+      /** Frames drawn so far: the first few have no real velocity yet, so contacts wait. */
+      frames: 0,
       pairCool: new Float32Array(n * n),
       tint: COLORS.map((c) => {
         const k = new Color(c);
@@ -221,6 +224,8 @@ function Links() {
     const s0 = Math.min(Math.floor(state.stage), STAGES.length - 2);
     const f = state.stage - s0;
     const assembled = 1 - Math.min(Math.abs(state.stage - 1), Math.abs(state.stage - 4), 1);
+    // 1 while the links float free in the hero; there they're loose bodies that bump into each other.
+    const drift = Math.max(0, Math.min(1, 1 - state.stage));
     const fl = flash();
 
     // The pointer as a point in the scene, on the plane facing the camera through the middle of things.
@@ -235,26 +240,26 @@ function Links() {
       startShock((P.proj.x + 1) / 2, (P.proj.y + 1) / 2, strength);
     };
 
-    // Supernova: a blast where the pointer is. A big refractive shockwave, a hot flare, a heavy shower of
-    // sparks, lightning discharging from the blast to every link, and every link thrown outward.
+    // Supernova: the air ripples out from the pointer and every link is thrown outward, hard. Nothing is
+    // drawn at the pointer itself: the sparks come from the links slamming into each other.
     if (nova.pending && aimed) {
-      nova.pending = false;
       shockAt(P.cursor, 1);
-      emitFlare(P.cursor, 260, 2.2, [0.75, 0.85, 1.0], 0.35);
-      emitSparks(P.cursor, 340, 9, { heat: 1, life: 1.2, size: 1.2 });
-      for (let k = 0; k < 7; k++) emitArc(-1, k, 0.22 + Math.random() * 0.12, 1.4, P.cursor);
-      kick(1);
+      kick(0.6);
       P.base.forEach((b, i) => {
         const d = P.w.copy(b).add(P.off[i]).sub(P.cursor);
         const dist = Math.max(d.length(), 0.25);
-        P.vel[i].addScaledVector(d.normalize(), 9 / (dist + 0.4));
+        P.vel[i].addScaledVector(d.normalize(), 11 / (dist + 0.35));
       });
     }
     nova.pending = false;
 
+    // Looser springs while drifting, so a knocked link sails off and comes back slowly.
+    const stiff = 26 - 17 * drift;
+    const damp = 5.5 - 3.3 * drift;
+
     refs.current.forEach((m, i) => {
       if (!m) return;
-      // Each link moves a beat after the one before it, so the chain unspools and re-forms.
+      // Each link moves a beat after the one before it, so the formations unspool and re-form.
       const fi = ease((f - i * 0.05) / (1 - 6 * 0.05));
       const A = STAGES[s0](i, state.time, narrow);
       const B = STAGES[s0 + 1](i, state.time, narrow);
@@ -264,34 +269,29 @@ function Links() {
 
       const off = P.off[i];
       const vel = P.vel[i];
-      P.hitCool[i] -= dt;
 
-      // The pointer shoves links out of its way, harder the faster it moves.
+      // The pointer shoves links out of its way, harder the faster it moves. It never sparks by itself.
       if (aimed) {
         const d = P.w.copy(P.base[i]).add(off).sub(P.cursor);
         const dist = d.length();
-        const R = 1.0 * P.scale[i] + 0.25;
+        const R = P.scale[i] + 0.25;
         if (dist < R && dist > 1e-4) {
           const push = (1 - dist / R) ** 2 * (10 + pointer.speed * 26);
           vel.addScaledVector(d.multiplyScalar(1 / dist), push * dt);
-          // A hard hit throws sparks off the side that was struck, with a small flare.
-          if (pointer.speed > 1.1 && dist < R * 0.6 && P.hitCool[i] <= 0) {
-            P.hitCool[i] = 0.14;
-            P.v.copy(P.base[i]).add(off).addScaledVector(d, -0.25 * P.scale[i]);
-            emitSparks(P.v, 14 + Math.round(pointer.speed * 8), 3 + pointer.speed, { bias: d, heat: 0.95, life: 0.7 });
-            emitFlare(P.v, 70 + pointer.speed * 14, 1.1, P.tint[i]);
-            kick(0.12);
-          }
         }
       }
 
       // A spring pulls each link back to where the scroll stage wants it.
-      vel.addScaledVector(off, -26 * dt).multiplyScalar(Math.exp(-5.5 * dt));
+      vel.addScaledVector(off, -stiff * dt).multiplyScalar(Math.exp(-damp * dt));
       off.addScaledVector(vel, dt);
       if (off.length() > 2.2) off.setLength(2.2);
 
       m.position.copy(P.base[i]).add(off);
+      // Real velocity, base drift included, for judging how hard two links meet.
+      P.moved[i].subVectors(m.position, P.prev[i]).multiplyScalar(1 / Math.max(dt, 1e-3));
+      P.prev[i].copy(m.position);
       links[i].copy(m.position);
+
       // Knocked links tumble a little around the way they're flying.
       const speed = vel.length();
       if (speed > 0.01) {
@@ -306,44 +306,60 @@ function Links() {
         0.9 + assembled * 0.35 + Math.sin(state.time * 1.6 + i) * 0.1 + nova.heat * 0.6 + fl * 1.4 + Math.min(speed * 0.08, 0.6);
     });
 
-    // Links that are knocked into each other clash: they bounce apart and spark where they meet.
+    // Contacts. While drifting, two links touch when their bodies meet. In the formations the links are
+    // meant to overlap (a chain's links pass through each other), so there only a knock that pushes them
+    // closer than they rest counts.
     const n = refs.current.length;
+    if (++P.frames < 3) return;
     for (let i = 0; i < n; i++) {
       for (let j = i + 1; j < n; j++) {
         const pc = i * n + j;
         P.pairCool[pc] -= dt;
-        const rest = P.w.copy(P.base[i]).sub(P.base[j]).length();
-        const near = Math.min(rest, 0.72 * Math.min(P.scale[i], P.scale[j])) * 0.8;
-        const d = P.v.copy(P.base[i]).add(P.off[i]).sub(P.base[j]).sub(P.off[j]);
+        const Xi = links[i];
+        const Xj = links[j];
+        const d = P.v.subVectors(Xi, Xj);
         const dist = d.length();
-        if (dist >= near || dist < 1e-4) continue;
+        if (dist < 1e-4) continue;
+        const ri = 0.36 * P.scale[i] + 0.04;
+        const rj = 0.36 * P.scale[j] + 0.04;
+        const body = ri + rj;
+        const rest = P.w.subVectors(P.base[i], P.base[j]).length();
+        const formed = Math.min(rest, 0.72 * Math.min(P.scale[i], P.scale[j])) * 0.8;
+        const contact = drift > 0.5 ? body : formed;
+        if (dist >= contact) continue;
         d.multiplyScalar(1 / dist);
-        const closing = P.w.copy(P.vel[i]).sub(P.vel[j]).dot(d); // < 0 when they're moving together
-        if (closing > -0.5) continue;
-        const J = -closing * 0.9;
+
+        // How fast they're coming together (negative when closing).
+        const closing = drift > 0.5 ? P.w.subVectors(P.moved[i], P.moved[j]).dot(d) : P.w.subVectors(P.vel[i], P.vel[j]).dot(d);
+        if (drift > 0.5) {
+          // Solid bodies: push apart so they don't sink into each other.
+          const push = (contact - dist) * 0.5;
+          P.off[i].addScaledVector(d, push);
+          P.off[j].addScaledVector(d, -push);
+        }
+        if (closing > -0.12) continue;
+
+        // Bounce.
+        const J = -closing * 0.95;
         P.vel[i].addScaledVector(d, J);
         P.vel[j].addScaledVector(d, -J);
-        if (P.pairCool[pc] <= 0) {
-          P.pairCool[pc] = 0.18;
-          const mid = P.w
-            .copy(P.base[i])
-            .add(P.off[i])
-            .add(P.base[j])
-            .add(P.off[j])
-            .multiplyScalar(0.5);
-          const hard = Math.min(-closing, 8);
-          // Sparks skid off along the contact; a flare at the point of impact; a jolt of current between
-          // the two; and on a hard hit, a small shockwave and a kick of the camera.
-          emitSparks(mid, 18 + Math.round(hard * 9), 2.5 + hard * 0.9, { normal: d, heat: 1, life: 0.8 });
-          emitFlare(mid, 80 + hard * 18, 1.2 + hard * 0.1, [
-            (P.tint[i][0] + P.tint[j][0]) / 2,
-            (P.tint[i][1] + P.tint[j][1]) / 2,
-            (P.tint[i][2] + P.tint[j][2]) / 2,
-          ]);
-          emitArc(i, j, 0.16 + hard * 0.02, 0.8 + hard * 0.12);
-          if (hard > 2.5) shockAt(mid, Math.min(0.45, 0.12 + hard * 0.04));
-          kick(Math.min(0.5, 0.08 + hard * 0.06));
-        }
+        if (P.pairCool[pc] > 0) continue;
+        P.pairCool[pc] = 0.2;
+
+        // Where they touch: on the line between them, at the edge of each body.
+        const at = P.w.copy(Xj).addScaledVector(d, (rj / body) * dist);
+        const hard = Math.min(-closing, 8);
+        // Sparks skid off along the contact; a flare at the point of impact; on a real knock a jolt of
+        // current between the two, and on a hard one a small shockwave and a kick of the camera.
+        emitSparks(at, 6 + Math.round(hard * 12), 1.3 + hard * 0.65, { normal: d, heat: 0.85 + Math.min(hard, 2) * 0.08, life: 0.55 + Math.min(hard, 3) * 0.08 });
+        emitFlare(at, 36 + hard * 22, 0.7 + Math.min(hard, 4) * 0.15, [
+          (P.tint[i][0] + P.tint[j][0]) / 2,
+          (P.tint[i][1] + P.tint[j][1]) / 2,
+          (P.tint[i][2] + P.tint[j][2]) / 2,
+        ]);
+        if (hard > 0.8) emitArc(i, j, 0.12 + Math.min(hard, 4) * 0.03, 0.6 + Math.min(hard, 4) * 0.15);
+        if (hard > 2.5) shockAt(at, Math.min(0.45, 0.1 + hard * 0.04));
+        if (hard > 1) kick(Math.min(0.45, 0.05 + hard * 0.05));
       }
     }
   });

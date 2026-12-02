@@ -1,5 +1,5 @@
 // Where each of the seven chain links sits at each scroll stage.
-// 0 a hanging chain · 1 the CyDrip mark · 2 on the road · 3 a closed spinning loop · 4 the mark again.
+// 0 drifting free in zero gravity · 1 the CyDrip mark · 2 on the road · 3 a closed spinning loop · 4 the mark again.
 import { Euler, Matrix4, Quaternion, Shape, Vector2, Vector3 } from 'three';
 
 export type Pose = { p: Vector3; q: Quaternion; s: number };
@@ -63,16 +63,34 @@ function chainPose(i: number, point: (u: number) => Vector3, u: number, twist: n
   return { p, q: basis(tangent, normal), s };
 }
 
-function hanging(i: number, t: number, narrow: boolean): Pose {
-  // Links are ~0.76 long × scale; spacing below that makes each pass through the next.
-  const span = narrow ? 2.5 : 3.0;
-  const point = (u: number) =>
-    new Vector3(
-      (u - 0.5) * span,
-      Math.sin(u * Math.PI * 1.2 + t * 0.5) * 0.32 - 0.1,
-      Math.cos(u * Math.PI * 1.6 + t * 0.4) * 0.35,
-    );
-  return chainPose(i, point, i / 6, Math.sin(t * 0.4) * 0.5, narrow ? 0.78 : 0.92);
+/** Where each link floats in the hero, its size (nearer is bigger) and how it wanders and tumbles. */
+const DRIFT = [
+  { p: [-0.95, 0.72, -0.5], s: 0.82, w: [0.31, 0.27, 0.22], r: [0.21, 0.17, 0.11] },
+  { p: [0.28, 1.02, 0.15], s: 0.62, w: [0.26, 0.35, 0.19], r: [0.14, 0.24, 0.18] },
+  { p: [1.25, 0.32, -0.85], s: 0.95, w: [0.22, 0.29, 0.27], r: [0.18, 0.12, 0.2] },
+  { p: [-0.25, -0.08, 0.45], s: 0.74, w: [0.34, 0.24, 0.3], r: [0.12, 0.2, 0.15] },
+  { p: [0.95, -0.72, 0.1], s: 0.7, w: [0.28, 0.33, 0.21], r: [0.23, 0.15, 0.13] },
+  { p: [-1.1, -0.82, -0.95], s: 0.88, w: [0.24, 0.3, 0.33], r: [0.16, 0.22, 0.1] },
+  { p: [0.5, 0.22, 0.95], s: 0.5, w: [0.37, 0.28, 0.25], r: [0.25, 0.19, 0.22] },
+];
+
+/**
+ * Zero gravity: each link wanders on its own slow loop around a home spot and tumbles end over end.
+ * The loops overlap, so now and then two of them drift into each other.
+ */
+function drift(i: number, t: number, narrow: boolean): Pose {
+  const d = DRIFT[i];
+  const k = narrow ? 0.72 : 1;
+  const ph = i * 1.9;
+  const p = new Vector3(
+    (d.p[0] + Math.sin(t * d.w[0] + ph) * 0.42) * k,
+    (d.p[1] + Math.cos(t * d.w[1] + ph * 0.7) * 0.34) * k,
+    d.p[2] + Math.sin(t * d.w[2] + ph * 1.3) * 0.3,
+  );
+  const q = new Quaternion().setFromEuler(
+    new Euler(t * d.r[0] + ph, t * d.r[1] + ph * 0.5, t * d.r[2] + ph * 0.3),
+  );
+  return { p, q, s: d.s * k };
 }
 
 function loop(i: number, t: number): Pose {
@@ -106,7 +124,7 @@ function road(i: number, t: number): Pose {
 }
 
 export const STAGES: ((i: number, t: number, narrow: boolean) => Pose)[] = [
-  hanging,
+  drift,
   mark,
   (i, t) => road(i, t),
   (i, t) => loop(i, t),
