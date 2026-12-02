@@ -1,17 +1,20 @@
 // The WebGL layer behind the whole page: an aura shader and seven interlocking triangular chain links
 // that hang, lock into the CyDrip mark, drop onto a road, close into a loop and reassemble — driven by
 // scroll. Sections with data-stage are windows onto it; solid sections scroll over it like curtains.
-// The links answer the pointer: it shoves them, they spark when they clash, and a very fast swipe sets
-// off a supernova (see interact.ts).
+// The links answer the pointer: it shoves them, they clash with sparks, a flare, an electric arc and a
+// shockwave, and a very fast swipe sets off a supernova (see interact.ts).
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing';
-import { type BloomEffect, ToneMappingMode } from 'postprocessing';
+import { type BloomEffect, Effect, EffectAttribute, ToneMappingMode } from 'postprocessing';
 import { type ReactNode, type RefObject, useMemo, useRef } from 'react';
 import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   CatmullRomCurve3,
+  DynamicDrawUsage,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
   Color,
   type InstancedMesh,
   type Mesh,
@@ -24,6 +27,7 @@ import {
   Raycaster,
   ShaderMaterial,
   TubeGeometry,
+  Uniform,
   Vector2,
   Vector3,
 } from 'three';
@@ -33,12 +37,38 @@ import {
   auraVertex,
   linkFragment,
   linkVertex,
+  flareFragment,
+  flareVertex,
   roadFragment,
   roadVertex,
-  sparkFragment,
-  sparkVertex,
+  shockFragment,
+  streakFragment,
+  streakVertex,
 } from './glsl';
-import { emit, flash, MAX_SPARKS, nova, NOVA_SPEED, pointer, reduceMotion, sparks, toAura } from './interact';
+import {
+  arcs,
+  emitArc,
+  emitFlare,
+  emitSparks,
+  flares,
+  flash,
+  kick,
+  links,
+  MAX_ARCS,
+  MAX_FLARES,
+  MAX_SPARKS,
+  nova,
+  NOVA_SPEED,
+  pointer,
+  reduceMotion,
+  shake,
+  shock,
+  sparks,
+  startShock,
+  stepFlares,
+  stepSparks,
+  toAura,
+} from './interact';
 import { scrollTarget } from './scroll';
 import { CAMERAS, COLORS, ease, STAGES, triangleShape } from './stages';
 
@@ -76,7 +106,6 @@ function Director() {
     // A supernova: the flash is a burst of light, so it stays off for people who ask for less motion.
     if (!reduceMotion && pointer.on && pointer.speed > NOVA_SPEED && nova.age > 1.1) {
       nova.age = 0;
-      nova.at = toAura(pointer.cx, pointer.cy);
       nova.pending = true;
     }
   }, -1);
@@ -104,9 +133,6 @@ function Aura() {
           uPtr: { value: new Vector2() },
           uPtrOn: { value: 0 },
           uHeat: { value: 0 },
-          uFlash: { value: 0 },
-          uNovaAt: { value: new Vector2() },
-          uNovaAge: { value: 99 },
         },
         vertexShader: auraVertex,
         fragmentShader: auraFragment,
@@ -126,9 +152,6 @@ function Aura() {
     u.uPtr.value.set(p.x, p.y);
     u.uPtrOn.value += ((pointer.on ? 1 : 0) - u.uPtrOn.value) * 0.08;
     u.uHeat.value = nova.heat;
-    u.uFlash.value = flash();
-    u.uNovaAt.value.set(nova.at.x, nova.at.y);
-    u.uNovaAge.value = nova.age;
   });
   return (
     <mesh frustumCulled={false} renderOrder={-10} material={material}>
@@ -176,7 +199,11 @@ function Links() {
       scale: new Float32Array(n),
       hitCool: new Float32Array(n),
       pairCool: new Float32Array(n * n),
-      color: COLORS.map((c) => new Color(c)),
+      tint: COLORS.map((c) => {
+        const k = new Color(c);
+        return [k.r, k.g, k.b] as [number, number, number];
+      }),
+      proj: new Vector3(),
       ray: new Raycaster(),
       plane: new Plane(),
       cursor: new Vector3(),
@@ -202,12 +229,21 @@ function Links() {
     P.ray.setFromCamera(P.ndc.set(pointer.x, pointer.y), camera);
     const aimed = pointer.on && P.ray.ray.intersectPlane(P.plane, P.cursor) !== null;
 
-    // Supernova: a burst of sparks where it went off and a shockwave that throws every link outward.
+    // Where a world point lands on screen, as 0..1 UV, for the shockwave.
+    const shockAt = (at: Vector3, strength: number) => {
+      P.proj.copy(at).project(camera);
+      startShock((P.proj.x + 1) / 2, (P.proj.y + 1) / 2, strength);
+    };
+
+    // Supernova: a blast where the pointer is. A big refractive shockwave, a hot flare, a heavy shower of
+    // sparks, lightning discharging from the blast to every link, and every link thrown outward.
     if (nova.pending && aimed) {
       nova.pending = false;
-      nova.world.copy(P.cursor);
-      for (let k = 0; k < 6; k++) emit(P.cursor, P.color[k], 34, 7.5);
-      emit(P.cursor, new Color(1, 1, 1), 60, 10);
+      shockAt(P.cursor, 1);
+      emitFlare(P.cursor, 260, 2.2, [0.75, 0.85, 1.0], 0.35);
+      emitSparks(P.cursor, 340, 9, { heat: 1, life: 1.2, size: 1.2 });
+      for (let k = 0; k < 7; k++) emitArc(-1, k, 0.22 + Math.random() * 0.12, 1.4, P.cursor);
+      kick(1);
       P.base.forEach((b, i) => {
         const d = P.w.copy(b).add(P.off[i]).sub(P.cursor);
         const dist = Math.max(d.length(), 0.25);
@@ -238,10 +274,13 @@ function Links() {
         if (dist < R && dist > 1e-4) {
           const push = (1 - dist / R) ** 2 * (10 + pointer.speed * 26);
           vel.addScaledVector(d.multiplyScalar(1 / dist), push * dt);
-          // A hard hit throws sparks off the side that was struck.
+          // A hard hit throws sparks off the side that was struck, with a small flare.
           if (pointer.speed > 1.1 && dist < R * 0.6 && P.hitCool[i] <= 0) {
-            P.hitCool[i] = 0.12;
-            emit(P.v.copy(P.base[i]).add(off), P.color[i], 10 + Math.round(pointer.speed * 5), 2.2 + pointer.speed * 0.8, d);
+            P.hitCool[i] = 0.14;
+            P.v.copy(P.base[i]).add(off).addScaledVector(d, -0.25 * P.scale[i]);
+            emitSparks(P.v, 14 + Math.round(pointer.speed * 8), 3 + pointer.speed, { bias: d, heat: 0.95, life: 0.7 });
+            emitFlare(P.v, 70 + pointer.speed * 14, 1.1, P.tint[i]);
+            kick(0.12);
           }
         }
       }
@@ -252,18 +291,19 @@ function Links() {
       if (off.length() > 2.2) off.setLength(2.2);
 
       m.position.copy(P.base[i]).add(off);
+      links[i].copy(m.position);
       // Knocked links tumble a little around the way they're flying.
       const speed = vel.length();
       if (speed > 0.01) {
         P.v.copy(vel).cross(P.z).normalize();
         m.quaternion.premultiply(P.q.setFromAxisAngle(P.v, -Math.min(speed * 0.16, 0.9)));
       }
-      m.scale.setScalar(P.scale[i] * (1 + fl * 0.12));
+      m.scale.setScalar(P.scale[i] * (1 + fl * 0.06));
 
       const u = materials[i].uniforms;
       u.uTime.value = state.time;
       u.uGlow.value =
-        0.9 + assembled * 0.35 + Math.sin(state.time * 1.6 + i) * 0.1 + nova.heat * 1.1 + fl * 3.5 + Math.min(speed * 0.08, 0.6);
+        0.9 + assembled * 0.35 + Math.sin(state.time * 1.6 + i) * 0.1 + nova.heat * 0.6 + fl * 1.4 + Math.min(speed * 0.08, 0.6);
     });
 
     // Links that are knocked into each other clash: they bounce apart and spark where they meet.
@@ -284,7 +324,7 @@ function Links() {
         P.vel[i].addScaledVector(d, J);
         P.vel[j].addScaledVector(d, -J);
         if (P.pairCool[pc] <= 0) {
-          P.pairCool[pc] = 0.15;
+          P.pairCool[pc] = 0.18;
           const mid = P.w
             .copy(P.base[i])
             .add(P.off[i])
@@ -292,8 +332,17 @@ function Links() {
             .add(P.off[j])
             .multiplyScalar(0.5);
           const hard = Math.min(-closing, 8);
-          emit(mid, P.color[i], 6 + Math.round(hard * 4), 1.6 + hard * 0.7);
-          emit(mid, P.color[j], 6 + Math.round(hard * 4), 1.6 + hard * 0.7);
+          // Sparks skid off along the contact; a flare at the point of impact; a jolt of current between
+          // the two; and on a hard hit, a small shockwave and a kick of the camera.
+          emitSparks(mid, 18 + Math.round(hard * 9), 2.5 + hard * 0.9, { normal: d, heat: 1, life: 0.8 });
+          emitFlare(mid, 80 + hard * 18, 1.2 + hard * 0.1, [
+            (P.tint[i][0] + P.tint[j][0]) / 2,
+            (P.tint[i][1] + P.tint[j][1]) / 2,
+            (P.tint[i][2] + P.tint[j][2]) / 2,
+          ]);
+          emitArc(i, j, 0.16 + hard * 0.02, 0.8 + hard * 0.12);
+          if (hard > 2.5) shockAt(mid, Math.min(0.45, 0.12 + hard * 0.04));
+          kick(Math.min(0.5, 0.08 + hard * 0.06));
         }
       }
     }
@@ -384,62 +433,242 @@ function Streaks() {
   return <instancedMesh ref={ref} args={[geometry, material, count]} frustumCulled={false} />;
 }
 
-// ---------------------------------------------------------------- sparks
-function Sparks() {
+// ---------------------------------------------------------------- impact effects
+/** Sparks: one instanced quad each, stretched along its motion in the vertex shader. */
+function SparkStreaks() {
+  const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
-  const height = useThree((s) => s.size.height);
   const { geometry, material } = useMemo(() => {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(sparks.pos, 3));
-    g.setAttribute('aColor', new BufferAttribute(sparks.col, 3));
-    g.setAttribute('aAlpha', new BufferAttribute(sparks.alpha, 1));
-    g.setAttribute('aSize', new BufferAttribute(sparks.size, 1));
+    const g = new InstancedBufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const attr = (arr: Float32Array, n: number) => new InstancedBufferAttribute(arr, n).setUsage(DynamicDrawUsage);
+    g.setAttribute('iPos', attr(sparks.pos, 3));
+    g.setAttribute('iVel', attr(sparks.vel, 3));
+    g.setAttribute('iT', attr(sparks.t, 1));
+    g.setAttribute('iSize', attr(sparks.size, 1));
+    g.setAttribute('iHeat', attr(sparks.heat, 1));
+    g.instanceCount = MAX_SPARKS;
     const m = new ShaderMaterial({
-      uniforms: { uScale: { value: 1 } },
-      vertexShader: sparkVertex,
-      fragmentShader: sparkFragment,
+      uniforms: { uRes: { value: new Vector2() }, uStreak: { value: 0.045 }, uDpr: { value: 1 } },
+      vertexShader: streakVertex,
+      fragmentShader: streakFragment,
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
     });
     return { geometry: g, material: m };
   }, []);
+  const mesh = useRef<Mesh>(null);
+
+  useFrame((_, delta) => {
+    const alive = stepSparks(Math.min(delta, 1 / 30));
+    if (mesh.current) mesh.current.visible = alive;
+    material.uniforms.uRes.value.set(size.width * dpr, size.height * dpr);
+    material.uniforms.uDpr.value = dpr;
+    if (!alive) return;
+    for (const k of ['iPos', 'iVel', 'iT', 'iSize', 'iHeat']) geometry.attributes[k].needsUpdate = true;
+  });
+
+  return <mesh ref={mesh} geometry={geometry} material={material} frustumCulled={false} renderOrder={6} />;
+}
+
+/** Lens flares at impacts. */
+function Flares() {
+  const size = useThree((s) => s.size);
+  const dpr = useThree((s) => s.viewport.dpr);
+  const { geometry, material } = useMemo(() => {
+    const g = new InstancedBufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const attr = (arr: Float32Array, n: number) => new InstancedBufferAttribute(arr, n).setUsage(DynamicDrawUsage);
+    g.setAttribute('fPos', attr(flares.pos, 3));
+    g.setAttribute('fT', attr(flares.t, 1));
+    g.setAttribute('fSize', attr(flares.size, 1));
+    g.setAttribute('fPower', attr(flares.power, 1));
+    g.setAttribute('fTint', attr(flares.tint, 3));
+    g.instanceCount = MAX_FLARES;
+    const m = new ShaderMaterial({
+      uniforms: { uRes: { value: new Vector2() }, uDpr: { value: 1 } },
+      vertexShader: flareVertex,
+      fragmentShader: flareFragment,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: AdditiveBlending,
+    });
+    return { geometry: g, material: m };
+  }, []);
+
+  useFrame((_, delta) => {
+    stepFlares(Math.min(delta, 1 / 30));
+    material.uniforms.uRes.value.set(size.width * dpr, size.height * dpr);
+    material.uniforms.uDpr.value = dpr;
+    for (const k of ['fPos', 'fT', 'fSize', 'fPower', 'fTint']) geometry.attributes[k].needsUpdate = true;
+  });
+
+  return <mesh geometry={geometry} material={material} frustumCulled={false} renderOrder={7} />;
+}
+
+/** Points per arc, main bolt and branch together; three vertices across each point; two ribbons each. */
+const ARC_POINTS = 48;
+const ARC_VERTS = MAX_ARCS * ARC_POINTS * 3 * 2;
+
+/**
+ * Electric arcs: jagged lightning rebuilt every frame by midpoint displacement, so it flickers. Each is
+ * drawn twice as a ribbon facing the camera: a wide blue glow and a thin white-hot core.
+ */
+function Arcs() {
+  const camera = useThree((s) => s.camera);
+  const { geometry, material, buf } = useMemo(() => {
+    const pos = new Float32Array(ARC_VERTS * 3);
+    const col = new Float32Array(ARC_VERTS * 3);
+    const index = new Uint32Array(ARC_VERTS * 4);
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(pos, 3).setUsage(DynamicDrawUsage));
+    g.setAttribute('color', new BufferAttribute(col, 3).setUsage(DynamicDrawUsage));
+    g.setIndex(new BufferAttribute(index, 1).setUsage(DynamicDrawUsage));
+    const m = new MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: AdditiveBlending,
+      toneMapped: false,
+    });
+    const scratch = {
+      a: new Vector3(),
+      b: new Vector3(),
+      u: new Vector3(),
+      v: new Vector3(),
+      view: new Vector3(),
+      side: new Vector3(),
+      seg: new Vector3(),
+    };
+    return { geometry: g, material: m, buf: { pos, col, index, scratch } };
+  }, []);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 1 / 30);
-    const drag = Math.exp(-2.4 * dt);
-    let alive = false;
-    for (let i = 0; i < MAX_SPARKS; i++) {
-      if (sparks.life[i] <= 0) {
-        sparks.alpha[i] = 0;
-        continue;
+    const S = buf.scratch;
+    let vert = 0;
+    let idx = 0;
+
+    /** A displaced polyline from a to b: each pass splits every segment and nudges the new point sideways. */
+    const bolt = (a: Vector3, b: Vector3, passes: number, amp: number) => {
+      S.seg.subVectors(b, a);
+      const len = S.seg.length();
+      S.u.copy(S.seg).cross(S.view).normalize();
+      S.v.copy(S.seg).cross(S.u).normalize();
+      let pts = [a.clone(), b.clone()];
+      let k = amp * len;
+      for (let p = 0; p < passes; p++) {
+        const next: Vector3[] = [pts[0]];
+        for (let q = 0; q < pts.length - 1; q++) {
+          const mid = pts[q].clone().lerp(pts[q + 1], 0.5);
+          mid.addScaledVector(S.u, (Math.random() - 0.5) * 2 * k).addScaledVector(S.v, (Math.random() - 0.5) * k);
+          next.push(mid, pts[q + 1]);
+        }
+        pts = next;
+        k *= 0.52;
       }
-      alive = true;
-      sparks.life[i] -= dt;
-      const k = i * 3;
-      sparks.vel[k] *= drag;
-      sparks.vel[k + 1] = sparks.vel[k + 1] * drag - 2.4 * dt; // they fall a little, like real sparks
-      sparks.vel[k + 2] *= drag;
-      sparks.pos[k] += sparks.vel[k] * dt;
-      sparks.pos[k + 1] += sparks.vel[k + 1] * dt;
-      sparks.pos[k + 2] += sparks.vel[k + 2] * dt;
-      sparks.alpha[i] = Math.max(0, sparks.life[i] / sparks.max[i]);
+      return pts;
+    };
+
+    /** A ribbon along pts: centre column lit, edges dark, so it reads as a soft line. */
+    const ribbon = (pts: Vector3[], width: number, r: number, g: number, bl: number) => {
+      if (vert + pts.length * 3 > ARC_VERTS) return;
+      const start = vert;
+      for (let q = 0; q < pts.length; q++) {
+        const p = pts[q];
+        S.seg.subVectors(pts[Math.min(q + 1, pts.length - 1)], pts[Math.max(q - 1, 0)]);
+        S.side.copy(S.seg).cross(S.view).normalize().multiplyScalar(width);
+        // Thinner at the ends, like a real discharge.
+        const taper = Math.sin((Math.PI * (q + 0.5)) / pts.length) * 0.7 + 0.3;
+        for (let c = -1; c <= 1; c++) {
+          const o = vert * 3;
+          buf.pos[o] = p.x + S.side.x * c * taper;
+          buf.pos[o + 1] = p.y + S.side.y * c * taper;
+          buf.pos[o + 2] = p.z + S.side.z * c * taper;
+          const lit = c === 0 ? 1 : 0;
+          buf.col[o] = r * lit;
+          buf.col[o + 1] = g * lit;
+          buf.col[o + 2] = bl * lit;
+          vert++;
+        }
+      }
+      for (let q = 0; q < pts.length - 1; q++) {
+        const L0 = start + q * 3;
+        const L1 = L0 + 3;
+        buf.index.set([L0, L0 + 1, L1, L0 + 1, L1 + 1, L1, L0 + 1, L0 + 2, L1 + 1, L0 + 2, L1 + 2, L1 + 1], idx);
+        idx += 12;
+      }
+    };
+
+    camera.getWorldDirection(S.view);
+    for (const arc of arcs) {
+      if (arc.life <= 0) continue;
+      arc.life -= dt;
+      const t = Math.max(0, arc.life / arc.max);
+      if (arc.from >= 0) S.a.copy(links[arc.from]);
+      else S.a.copy(arc.a);
+      S.b.copy(links[arc.to]);
+      // Start and end a little inside each link, toward the other, so it jumps between their surfaces.
+      const gap = S.seg.subVectors(S.b, S.a).length();
+      if (gap < 1e-3) continue;
+      if (arc.from >= 0) S.a.addScaledVector(S.seg, 0.22 / gap);
+      S.b.addScaledVector(S.seg, -0.22 / gap);
+      // Current flickers: brightness jumps frame to frame and the bolt is redrawn every time.
+      const flick = (0.55 + Math.random() * 0.45) * arc.power * (0.35 + 0.65 * t);
+      const main = bolt(S.a.clone(), S.b.clone(), 4, 0.2);
+      ribbon(main, 0.05, 0.25 * flick, 0.45 * flick, 1.4 * flick);
+      ribbon(main, 0.009, 2.6 * flick, 2.8 * flick, 3.2 * flick);
+      // A branch forking off partway along.
+      if (Math.random() < 0.7) {
+        const from = main[2 + Math.floor(Math.random() * (main.length - 6))];
+        S.u.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+        const to = from.clone().addScaledVector(S.u, gap * (0.15 + Math.random() * 0.2));
+        const br = bolt(from.clone(), to, 3, 0.3);
+        ribbon(br, 0.03, 0.15 * flick, 0.3 * flick, 0.9 * flick);
+        ribbon(br, 0.006, 1.6 * flick, 1.8 * flick, 2.2 * flick);
+      }
     }
-    material.uniforms.uScale.value = (height * dpr) / 14;
-    if (!alive) return;
+
+    geometry.setDrawRange(0, idx);
     geometry.attributes.position.needsUpdate = true;
-    geometry.attributes.aColor.needsUpdate = true;
-    geometry.attributes.aAlpha.needsUpdate = true;
-    geometry.attributes.aSize.needsUpdate = true;
+    geometry.attributes.color.needsUpdate = true;
+    geometry.index!.needsUpdate = true;
   });
 
-  return <points geometry={geometry} material={material} frustumCulled={false} renderOrder={5} />;
+  return <mesh geometry={geometry} material={material} frustumCulled={false} renderOrder={8} />;
 }
 
-/** Bloom swells with the pointer's heat and blazes for a moment in a supernova. */
-function BloomDriver({ bloom }: { bloom: RefObject<BloomEffect | null> }) {
-  useFrame(() => {
-    if (bloom.current) bloom.current.intensity = 1.1 + nova.heat * 0.5 + flash() * 1.8;
+/** The shockwave as a post effect, so it bends everything already drawn. */
+class ShockwaveEffect extends Effect {
+  constructor() {
+    super('ShockwaveEffect', shockFragment, {
+      attributes: EffectAttribute.CONVOLUTION,
+      uniforms: new Map<string, Uniform>([
+        ['uCenter', new Uniform(new Vector2(0.5, 0.5))],
+        ['uAge', new Uniform(99)],
+        ['uStrength', new Uniform(0)],
+        ['uAspect', new Uniform(1)],
+      ]),
+    });
+  }
+}
+
+/** Per frame: bloom swells with the pointer's heat, and the shockwave gets its clock and position. */
+function EffectDriver({ bloom, wave }: { bloom: RefObject<BloomEffect | null>; wave: ShockwaveEffect }) {
+  const size = useThree((s) => s.size);
+  useFrame((_, delta) => {
+    shock.age += Math.min(delta, 1 / 30);
+    const u = wave.uniforms;
+    (u.get('uCenter')!.value as Vector2).set(shock.x, shock.y);
+    u.get('uAge')!.value = shock.age;
+    u.get('uStrength')!.value = shock.strength;
+    u.get('uAspect')!.value = size.width / Math.max(size.height, 1);
+    if (bloom.current) bloom.current.intensity = 1.1 + nova.heat * 0.35 + flash() * 0.6;
   });
   return null;
 }
@@ -461,11 +690,12 @@ function CameraRig() {
     pos.sub(look).multiplyScalar(pull).add(look);
     pos.x += state.px * 0.16;
     pos.y -= state.py * 0.1;
-    // The supernova shakes the camera for a beat.
-    const fl = flash();
-    if (fl > 0) {
-      pos.x += (Math.random() - 0.5) * fl * 0.12;
-      pos.y += (Math.random() - 0.5) * fl * 0.12;
+    // Impacts kick the camera: a sharp jolt that dies away in a few tenths of a second.
+    if (shake.amount > 0.001) {
+      const a = shake.amount * shake.amount * 0.14;
+      pos.x += (Math.random() - 0.5) * a;
+      pos.y += (Math.random() - 0.5) * a;
+      shake.amount *= 0.86;
     }
     camera.position.copy(pos);
     camera.lookAt(look);
@@ -478,6 +708,7 @@ function CameraRig() {
 
 export function Scene({ fallback, active }: { fallback: ReactNode; active: boolean }) {
   const bloom = useRef<BloomEffect | null>(null);
+  const wave = useMemo(() => new ShockwaveEffect(), []);
   return (
     <Canvas
       frameloop={active ? 'always' : 'never'}
@@ -491,10 +722,13 @@ export function Scene({ fallback, active }: { fallback: ReactNode; active: boole
       <Road />
       <Streaks />
       <Links />
-      <Sparks />
+      <SparkStreaks />
+      <Flares />
+      <Arcs />
       <CameraRig />
-      <BloomDriver bloom={bloom} />
+      <EffectDriver bloom={bloom} wave={wave} />
       <EffectComposer>
+        <primitive object={wave} />
         <Bloom ref={bloom} intensity={1.1} luminanceThreshold={0.5} luminanceSmoothing={0.25} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       </EffectComposer>

@@ -15,7 +15,7 @@ export const auraVertex = /* glsl */ `void main(){ gl_Position = vec4(position.x
 /** Three moods blended by scroll: iridescent aura, blue light streaks, ember vortex. */
 export const auraFragment = /* glsl */ `
   uniform float uTime, uAura, uVortex, uStreak; uniform vec2 uRes, uCenter;
-  uniform vec2 uPtr, uNovaAt; uniform float uPtrOn, uHeat, uFlash, uNovaAge;
+  uniform vec2 uPtr; uniform float uPtrOn, uHeat;
   ${NOISE}
   vec3 iri(float t){ return 0.5 + 0.5*cos(6.28318*(vec3(0.0, 0.33, 0.67) + t)); }
   void main(){
@@ -54,17 +54,9 @@ export const auraFragment = /* glsl */ `
     // A soft light follows the pointer, warming from blue toward white as it moves faster.
     vec2 sp = (gl_FragCoord.xy - 0.5*uRes)/uRes.y;
     float dp = length(sp - uPtr);
-    vec3 lamp = mix(vec3(0.15, 0.35, 1.0), vec3(0.9, 0.7, 1.0), uHeat);
-    c += lamp*exp(-dp*dp*(22.0 - uHeat*8.0))*(0.06 + uHeat*0.16)*uPtrOn;
+    vec3 lamp = mix(vec3(0.15, 0.35, 1.0), vec3(0.55, 0.65, 1.0), uHeat);
+    c += lamp*exp(-dp*dp*22.0)*(0.06 + uHeat*0.07)*uPtrOn;
 
-    // Supernova: a white-hot core, a halo of colour, and a shockwave ring racing outward.
-    float dn = length(sp - uNovaAt);
-    float a2 = atan(sp.y - uNovaAt.y, sp.x - uNovaAt.x);
-    vec3 halo = iri(a2*0.16 + uNovaAge*0.4);
-    c += vec3(1.0, 0.95, 1.0)*exp(-dn*dn*26.0)*uFlash*1.1 + halo*exp(-dn*dn*5.0)*uFlash*0.35;
-    float rr = uNovaAge*1.5;
-    float ring = exp(-pow((dn - rr)/(0.012 + uNovaAge*0.05), 2.0))*smoothstep(1.3, 0.0, uNovaAge);
-    c += mix(vec3(0.5, 0.75, 1.0), halo, 0.5)*ring*0.9;
     float grain = (hash(vec3(gl_FragCoord.xy, t)) - 0.5)*0.02;
     gl_FragColor = vec4(c + grain, 1.0);
   }
@@ -119,25 +111,102 @@ export const roadFragment = /* glsl */ `
   }
 `;
 
-export const sparkVertex = /* glsl */ `
-  attribute vec3 aColor; attribute float aAlpha; attribute float aSize;
-  uniform float uScale; varying vec3 vColor; varying float vAlpha;
+/**
+ * Sparks as motion-blurred streaks: each is a quad stretched in screen space from where the spark was a
+ * moment ago to where it is now, so fast sparks draw long thin lines and slow ones short dashes.
+ */
+export const streakVertex = /* glsl */ `
+  attribute vec3 iPos; attribute vec3 iVel; attribute float iT; attribute float iSize; attribute float iHeat;
+  uniform vec2 uRes; uniform float uStreak, uDpr;
+  varying vec2 vC; varying float vT; varying float vHeat;
   void main(){
-    vec4 mv = modelViewMatrix*vec4(position, 1.0);
-    vColor = aColor; vAlpha = aAlpha;
-    gl_PointSize = aAlpha > 0.0 ? aSize*uScale*(0.35 + 0.65*aAlpha)/max(-mv.z, 0.1) : 0.0;
-    gl_Position = projectionMatrix*mv;
+    vC = position.xy; vT = iT; vHeat = iHeat;
+    if (iT <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    vec4 head = projectionMatrix*viewMatrix*vec4(iPos, 1.0);
+    vec4 tail = projectionMatrix*viewMatrix*vec4(iPos - iVel*uStreak, 1.0);
+    float aspect = uRes.x/uRes.y;
+    vec2 dir = (head.xy/head.w - tail.xy/tail.w)*vec2(aspect, 1.0);
+    float len = length(dir);
+    vec2 d = len > 1e-5 ? dir/len : vec2(1.0, 0.0);
+    vec2 side = vec2(-d.y, d.x)/vec2(aspect, 1.0);
+    vec2 fwd = d/vec2(aspect, 1.0);
+    float w = iSize*uDpr*(0.45 + 0.55*iT)/uRes.y*2.0;
+    vec4 p = mix(tail, head, position.x);
+    p.xy += side*position.y*w*p.w + fwd*(position.x*2.0 - 1.0)*w*p.w;
+    gl_Position = p;
   }
 `;
 
-/** A spark: a hot white point with a coloured glow, fading as it cools. */
-export const sparkFragment = /* glsl */ `
-  varying vec3 vColor; varying float vAlpha;
+/** Hot metal cools: white, then yellow, orange and finally a dull red before it goes out. */
+export const streakFragment = /* glsl */ `
+  varying vec2 vC; varying float vT; varying float vHeat;
+  vec3 blackbody(float t){
+    return vec3(1.0, clamp(t*1.25 - 0.08, 0.0, 1.0)*0.95 + 0.05*t, clamp(t*2.2 - 1.2, 0.0, 1.0));
+  }
   void main(){
-    float d = length(gl_PointCoord - 0.5);
-    float core = smoothstep(0.18, 0.0, d);
-    float glow = smoothstep(0.5, 0.0, d);
-    vec3 c = vColor*glow*0.9 + vec3(1.0)*core*vAlpha;
-    gl_FragColor = vec4(c*vAlpha, 1.0);
+    float across = 1.0 - abs(vC.y);
+    across *= across;
+    float along = mix(0.12, 1.0, clamp(vC.x, 0.0, 1.0));
+    float temp = clamp(vT*vHeat*1.2, 0.0, 1.0);
+    vec3 col = blackbody(temp)*(0.5 + 3.5*temp*temp);
+    float a = across*along*smoothstep(0.0, 0.12, vT);
+    gl_FragColor = vec4(col*a, 1.0);
+  }
+`;
+
+/** A lens flare billboard, sized in pixels: wider than tall, to fit the anamorphic streak. */
+export const flareVertex = /* glsl */ `
+  attribute vec3 fPos; attribute float fT; attribute float fSize; attribute float fPower; attribute vec3 fTint;
+  uniform vec2 uRes; uniform float uDpr;
+  varying vec2 vC; varying float vT; varying float vPower; varying vec3 vTint;
+  void main(){
+    vC = position.xy; vT = fT; vPower = fPower; vTint = fTint;
+    if (fT <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    vec4 p = projectionMatrix*viewMatrix*vec4(fPos, 1.0);
+    vec2 px = vec2(fSize*3.0, fSize)*uDpr*(0.6 + 0.4*fT);
+    p.xy += position.xy*px/uRes*2.0*p.w;
+    gl_Position = p;
+  }
+`;
+
+export const flareFragment = /* glsl */ `
+  varying vec2 vC; varying float vT; varying float vPower; varying vec3 vTint;
+  void main(){
+    vec2 q = vec2(vC.x*3.0, vC.y);
+    float r2 = dot(q, q);
+    float core = exp(-r2*55.0);
+    float glow = exp(-r2*7.0);
+    float streak = exp(-abs(vC.y)*70.0)*exp(-abs(vC.x)*3.2);
+    float spike = exp(-abs(q.x)*90.0)*exp(-abs(vC.y)*4.0);
+    float e = vT*vT;
+    vec3 col = vec3(1.0)*core*4.0 + vTint*glow*0.9 + mix(vTint, vec3(0.65, 0.8, 1.0), 0.6)*streak*1.8 + vec3(1.0)*spike*0.6;
+    gl_FragColor = vec4(col*e*vPower, 1.0);
+  }
+`;
+
+/**
+ * A shockwave as a post effect: the picture bends outward along an expanding ring, as air does around a
+ * blast, with a little colour fringing at the front of the wave.
+ */
+export const shockFragment = /* glsl */ `
+  uniform vec2 uCenter; uniform float uAge, uStrength, uAspect;
+  void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor){
+    if (uStrength <= 0.001 || uAge > 1.0) { outputColor = inputColor; return; }
+    vec2 d = uv - uCenter; d.x *= uAspect;
+    float r = length(d);
+    float front = 0.02 + uAge*(0.35 + 0.95*uStrength);
+    float w = 0.03 + uAge*0.09;
+    float fade = 1.0 - smoothstep(0.0, 1.0, uAge);
+    float ring = exp(-pow((r - front)/w, 2.0))*fade;
+    vec2 dir = r > 1e-4 ? d/r : vec2(0.0);
+    dir.x /= uAspect;
+    vec2 off = dir*ring*0.045*uStrength;
+    vec2 ca = dir*ring*0.01*uStrength;
+    vec4 c;
+    c.r = texture2D(inputBuffer, uv - off + ca).r;
+    c.g = texture2D(inputBuffer, uv - off).g;
+    c.b = texture2D(inputBuffer, uv - off - ca).b;
+    c.a = inputColor.a;
+    outputColor = c;
   }
 `;
