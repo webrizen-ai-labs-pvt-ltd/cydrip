@@ -63,15 +63,26 @@ function chainPose(i: number, point: (u: number) => Vector3, u: number, twist: n
   return { p, q: basis(tangent, normal), s };
 }
 
+/**
+ * The hero orbit's state, advanced by the scene each frame. phase: how far round the oval they've come.
+ * bunch: 0 evenly spaced, 1 crowded nose to tail on the path (while the pointer moves).
+ */
+export const hero = { phase: 0, bunch: 0 };
+
 /** Sizes in the hero orbit; the seventh, the arrow that is you, is the smallest. */
 const ORBIT_SIZE = [0.8, 0.72, 0.86, 0.7, 0.82, 0.76, 0.56];
 
 /**
  * The hero: the links travel one behind another around an oval that frames the words in the middle,
- * dipping toward and away from you as they go, and tumbling slowly on the way round.
+ * dipping toward and away from you as they go, and tumbling slowly on the way round. They never leave
+ * the oval: when bunched they close up along it, nose to tail, close enough to knock together, and the
+ * gaps flutter so they keep knocking.
  */
 function orbit(i: number, t: number, narrow: boolean): Pose {
-  const a = t * 0.16 + (i * Math.PI * 2) / 7;
+  const even = (Math.PI * 2) / 7;
+  const tight = 0.17 + 0.05 * Math.sin(t * 5 + i * 1.3);
+  const spacing = even + (tight - even) * hero.bunch;
+  const a = hero.phase + (i - 3) * spacing;
   // A phone's tall frame pulls the camera back, so the oval and the links are drawn bigger there.
   const rx = narrow ? 1.85 : 2.6;
   const ry = narrow ? 3.5 : 1.5;

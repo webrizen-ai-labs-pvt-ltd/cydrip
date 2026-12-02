@@ -15,7 +15,7 @@ export const NOVA_SPEED = 3.2;
 
 /**
  * pull: 1 while the pointer is moving, easing back to 0 over a second or two once it stops. In the hero
- * it draws the orbiting links in around the pointer, where they crowd and clash.
+ * it closes up the orbiting links along their path, where they crowd and clash.
  */
 export const swarm = { pull: 0 };
 

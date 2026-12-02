@@ -71,7 +71,7 @@ import {
   toAura,
 } from './interact';
 import { scrollTarget } from './scroll';
-import { CAMERAS, COLORS, ease, STAGES, triangleShape } from './stages';
+import { CAMERAS, COLORS, ease, hero, STAGES, triangleShape } from './stages';
 
 /** Smoothed scene state shared by every component; the Director updates it first each frame. */
 const state = { time: 0, stage: 0, a: 1, v: 0, s: 0, sx: 0, sy: 0, px: 0, py: 0, ptx: 0, pty: 0 };
@@ -107,6 +107,9 @@ function Director() {
     // Moving pulls the links in quickly; stopping lets them go back out more gently.
     const moving = pointer.on && pointer.speed > 0.12;
     swarm.pull += ((moving ? 1 : 0) - swarm.pull) * (1 - Math.pow(moving ? 0.02 : 0.2, d));
+    // The hero orbit: it spins up and the links close ranks while the pointer moves.
+    hero.bunch = ease(swarm.pull);
+    if (!reduceMotion) hero.phase += d * (0.16 + 0.5 * swarm.pull);
     // A supernova: the flash is a burst of light, so it stays off for people who ask for less motion.
     if (!reduceMotion && pointer.on && pointer.speed > NOVA_SPEED && nova.age > 1.1) {
       nova.age = 0;
@@ -214,7 +217,6 @@ function Links() {
       ray: new Raycaster(),
       plane: new Plane(),
       cursor: new Vector3(),
-      t: new Vector3(),
       ndc: new Vector2(),
       v: new Vector3(),
       w: new Vector3(),
@@ -231,8 +233,6 @@ function Links() {
     const assembled = 1 - Math.min(Math.abs(state.stage - 1), Math.abs(state.stage - 4), 1);
     // 1 in the hero, where the links are loose bodies that bump into each other.
     const drift = Math.max(0, Math.min(1, 1 - state.stage));
-    // How far they've been drawn in to swirl around the pointer.
-    const gather = ease(swarm.pull) * drift;
     const fl = flash();
 
     // The pointer as a point in the scene, on the plane facing the camera through the middle of things.
@@ -272,15 +272,6 @@ function Links() {
       const B = STAGES[s0 + 1](i, state.time, narrow);
       P.base[i].lerpVectors(A.p, B.p, fi);
       P.scale[i] = A.s + (B.s - A.s) * fi;
-      // In the hero, a moving pointer draws them in: they swirl tight around it, close enough to collide,
-      // and the ring around them breathes so they keep knocking together.
-      if (gather > 0.001) {
-        const ang = (i * Math.PI * 2) / 7 + state.time * 1.4;
-        const rc = (0.4 + 0.12 * Math.sin(state.time * 4.2 + i * 1.7)) * (narrow ? 1.5 : 1);
-        P.t.set(P.cursor.x + Math.cos(ang) * rc, P.cursor.y + Math.sin(ang) * rc, P.cursor.z + Math.sin(ang * 2) * 0.18);
-        P.base[i].lerp(P.t, gather);
-        P.scale[i] *= 1 - 0.18 * gather;
-      }
       m.quaternion.slerpQuaternions(A.q, B.q, fi);
 
       const off = P.off[i];
@@ -291,7 +282,7 @@ function Links() {
         const d = P.w.copy(P.base[i]).add(off).sub(P.cursor);
         const dist = d.length();
         const R = P.scale[i] + 0.25;
-        // In the hero the pointer gathers them instead (above), so it doesn't also push them away there.
+        // In the hero the links keep to their orbit, so the pointer doesn't push them there.
         if (dist < R && dist > 1e-4 && drift < 0.5) {
           const push = (1 - dist / R) ** 2 * (10 + pointer.speed * 26);
           vel.addScaledVector(d.multiplyScalar(1 / dist), push * dt);
