@@ -26,12 +26,11 @@ export function LegalPage({
       <Bar />
       <main id="main" className="legal">
         <header className="legal-head">
-          <div className="chapter-head">
-            <span>{kicker}</span>
-            <span>Last updated {UPDATED}</span>
-          </div>
+          <p className="legal-meta">
+            {kicker}, last updated {UPDATED}
+          </p>
           <h1>{title}</h1>
-          <dl className="specs legal-summary">
+          <dl className="facts legal-summary">
             {summary.map(([k, v]) => (
               <div key={k}>
                 <dt>{k}</dt>
