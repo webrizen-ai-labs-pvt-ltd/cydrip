@@ -13,6 +13,12 @@ export const pointer = { x: 0, y: 0, cx: 0, cy: 0, on: false, speed: 0, lx: 0, l
 /** Speed, in screen widths per second, that sets off a supernova: a fast flick across the screen. */
 export const NOVA_SPEED = 3.2;
 
+/**
+ * pull: 1 while the pointer is moving, easing back to 0 over a second or two once it stops. In the hero
+ * it draws the orbiting links in around the pointer, where they crowd and clash.
+ */
+export const swarm = { pull: 0 };
+
 /** heat builds as the pointer speeds up; age counts seconds since the last supernova. */
 export const nova = { heat: 0, age: 99, pending: false };
 

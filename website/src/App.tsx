@@ -44,7 +44,7 @@ export default function App() {
 
       {/* Sections with data-stage are windows onto the 3D layer; .solid sections scroll over it. */}
       <main id="main">
-        <section className="hero window" data-stage="0" data-aura="1,0,0" data-shift="0.33,0.02" data-shift-m="0,-0.2">
+        <section className="hero window" data-stage="0" data-aura="1,0,0" data-shift="0,0" data-shift-m="0,0">
           <div className="hero-copy">
             <Reveal as="h1">Your handlebar, as an instrument cluster.</Reveal>
             <Fade delay={500}>

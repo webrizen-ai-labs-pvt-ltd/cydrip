@@ -311,15 +311,43 @@ main,
 }
 
 /* ---------- hero ---------- */
+/* The words sit in the middle; the triangles orbit around them in the 3D layer behind. */
 .hero {
   display: flex;
   align-items: center;
+  justify-content: center;
   min-height: calc(100svh - 64px);
   padding-block: 48px;
+  text-align: center;
 }
 
 .hero-copy {
-  width: min(100%, 540px);
+  position: relative;
+  width: min(100%, 820px);
+  justify-items: center;
+}
+
+/* A pool of shade behind the words, so a triangle passing behind never fights the text. */
+.hero-copy::before {
+  content: '';
+  position: absolute;
+  inset: -14% -8%;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0.3) 65%, transparent);
+  pointer-events: none;
+}
+
+.hero .lede {
+  max-width: 34em;
+  margin-inline: auto;
+}
+
+.hero .install-row {
+  justify-content: center;
+}
+
+.hero-copy > div {
+  justify-items: center;
 }
 
 .cluster {
@@ -426,7 +454,7 @@ main,
 }
 
 .hero-copy h1 {
-  font-size: clamp(54px, 6.3vw, 96px);
+  font-size: clamp(52px, 7.4vw, 116px);
   line-height: 0.94;
   letter-spacing: -0.01em;
 }
@@ -442,10 +470,8 @@ main,
 }
 
 @media (max-width: 760px) {
-  /* The chain hangs above the words on a phone. */
   .hero {
-    align-items: flex-end;
-    padding-top: 38svh;
+    padding-block: 32px;
   }
 }
 
