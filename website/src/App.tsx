@@ -49,8 +49,8 @@ export default function App() {
             <Reveal as="h1">Your handlebar, as an instrument cluster.</Reveal>
             <Fade delay={500}>
               <p className="lede">
-                CyDrip is a free, open-source ride and run tracker for Android. Big live numbers, a 3D map of the
-                streets around you, and GPS that keeps recording with the screen off.
+                CyDrip is a free, open-source ride and run tracker for Android. Big live numbers, a 3D map that leans
+                into every turn, spoken directions, and GPS that keeps recording with the screen off.
               </p>
             </Fade>
             <Fade delay={700}>
@@ -89,20 +89,22 @@ export default function App() {
             <Fade>
               <p>
                 Your speed fills the screen, with distance and ride time right under it. A tilted 3D map of the
-                streets around you follows along, built from OpenStreetMap.
+                streets around you glides along at your speed, built from OpenStreetMap. It pulls back as you go
+                faster and buildings rise around you as it closes in.
               </p>
             </Fade>
             <Facts
               rows={[
                 ['Live numbers', 'Speed, distance and ride time, every second. Average and max speed, climb and calories.'],
                 ['Any mount', 'Portrait or landscape. The screen stays on while you ride.'],
+                ['Day and night', 'Follows your phone’s light or dark setting, map included.'],
                 ['Bump-proof', 'Finishing takes a press and hold, so a pothole can’t end your ride.'],
                 ['No data? Fine', 'Simple view draws a road grid instead of the map and needs no internet.'],
               ]}
             />
           </div>
           <div className="feature-media pair">
-            <Screen src="streets" depth={40} alt="Riding at 27.6 km/h with the 3D street map above the numbers" />
+            <Screen src="streets" depth={40} alt="Riding at 23.8 km/h with the 3D street map and its buildings above the numbers" />
             <Screen src="simple" depth={110} alt="Simple view: the route on a road grid, no map needed" caption="Simple view" />
           </div>
         </section>
@@ -113,10 +115,17 @@ export default function App() {
             <Fade>
               <p>
                 Search for a place, street or landmark and see the whole route, with its distance and roughly how
-                long it takes, before you set off. On the way, the next turn and how far away it is stay at the top
-                of the screen. Take a different road and CyDrip plans a new route from where you are.
+                long it takes, before you set off. On the way, the next turn, how far away it is and when you’ll
+                arrive stay on screen. Take a different road and CyDrip plans a new route from where you are.
               </p>
             </Fade>
+            <Facts
+              rows={[
+                ['Into every turn', 'The map closes in and tilts up as you reach a turn, turning toward the street you’re heading into, and paints the turn on the road.'],
+                ['Tricky junctions', 'Forks, many-armed junctions, roundabouts and turns close together get it sooner, with a ring of light around the junction.'],
+                ['Spoken directions', 'Hear each turn ahead of time and again at it, with a buzz you can feel. One tap mutes it.'],
+              ]}
+            />
             <Fade>
               <p className="aside">Rides get cycling routes. Runs get walking routes that can use footpaths.</p>
             </Fade>
@@ -124,7 +133,7 @@ export default function App() {
           <div className="feature-media trio">
             <Screen src="search" depth={20} alt="Searching for Bangalore Palace in Where to?" caption="Search" />
             <Screen src="plan" depth={90} alt="The planned route to Bangalore Palace, 4.7 km, about 17 minutes by bike" caption="Plan" />
-            <Screen src="turn" depth={50} alt="Riding with the next turn, 350 m, shown above the map" caption="Ride" />
+            <Screen src="turn" depth={50} alt="Coming up to a left turn onto Queen’s Road in 130 m, with the turn painted on the road" caption="Ride" />
           </div>
         </section>
 
@@ -142,6 +151,8 @@ export default function App() {
             rows={[
               ['Auto-pause', 'Stops counting at traffic lights and picks up again when you move.'],
               ['Smoothed GPS', 'Filters out GPS jitter, so distance stays honest and routes stay clean.'],
+              ['Stays on the road', 'Your line snaps to the street you’re on, worked out on your phone, so it doesn’t wander through buildings.'],
+              ['Trains and buses', 'Keeps tracking inside carriages and through tunnels, where GPS is weak, so the journey isn’t lost.'],
               ['GPS log', 'Each activity shows how well GPS worked, and you can share the raw log if something looks off.'],
             ]}
           />
@@ -187,8 +198,8 @@ export default function App() {
             </Fade>
           </div>
           <div className="feature-media pair">
-            <Screen src="activity" depth={30} alt="An activity: the route, 1.51 km in 3 minutes 56 seconds, and its stats" />
-            <Screen src="stats" depth={100} alt="Stats: 1.5 km this week, with streak and totals" />
+            <Screen src="activity" depth={30} alt="An activity: the route, 1.75 km in 4 minutes 34 seconds, and its stats" />
+            <Screen src="stats" depth={100} alt="Stats: 9.1 km this week, with streak and totals" />
           </div>
         </section>
 
