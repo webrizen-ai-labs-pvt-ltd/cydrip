@@ -1,5 +1,6 @@
 // Browser version of the 3D street map (for `expo start --web` previews), using maplibre-gl.
-// Same style, route paint and camera framing as the native StreetMap.tsx.
+// Same style, route paint and camera framing as the native StreetMap.tsx, including the gliding
+// chase camera, the fixed arrow and handing the drawn roads to road snapping.
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { type GeoJSONSource, Map as MapLibreMap, Marker } from 'maplibre-gl';
@@ -7,11 +8,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ARROW_PATH } from '@/brand/logo';
+import { addRoadFeatures, ROAD_LAYERS } from '@/lib/roads';
 import { colors, fonts } from '@/theme';
 import { DEST_PIN_SVG } from './DestPin';
 import {
   ATTRIBUTION,
   FOLLOW,
+  FOLLOW_AT,
+  leadPoint,
   MAP_STYLE,
   PLAN_LINE,
   ROUTE_GLOW,
@@ -86,6 +90,8 @@ export function StreetMap({ track, plan, follow, overview, interactive = false, 
   const lat = follow?.lat;
   const lon = follow?.lon;
   const heading = follow?.heading ?? 0;
+  const speed = follow?.speed ?? 0;
+  const chasing = follow != null && !overview;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded) return;
@@ -100,15 +106,34 @@ export function StreetMap({ track, plan, follow, overview, interactive = false, 
         duration: 600,
       });
     } else if (lat != null && lon != null) {
+      // Aim a second ahead and glide there in a second, so the view never stops between fixes.
+      const lead = leadPoint(lat, lon, follow?.heading ?? null, speed);
       map.easeTo({
-        center: [lon, lat],
+        center: [lead.lon, lead.lat],
         zoom: FOLLOW.zoom,
         pitch: FOLLOW.pitch,
         bearing: heading,
-        padding: { top: map.getContainer().clientHeight * 0.4, bottom: 0, left: 0, right: 0 },
-        duration: 900,
+        padding: { top: map.getContainer().clientHeight * (FOLLOW_AT - 0.5) * 2, bottom: 0, left: 0, right: 0 },
+        duration: 1000,
         easing: (t: number) => t,
       });
+      // Collect the roads drawn around you for snapping.
+      const el = map.getContainer();
+      const x = el.clientWidth / 2;
+      const y = el.clientHeight * FOLLOW_AT;
+      try {
+        addRoadFeatures(
+          map.queryRenderedFeatures(
+            [
+              [Math.max(0, x - 180), Math.max(0, y - 220)],
+              [Math.min(el.clientWidth, x + 180), Math.min(el.clientHeight, y + 140)],
+            ],
+            { layers: ROAD_LAYERS },
+          ) as never,
+        );
+      } catch {
+        // The style may still be loading.
+      }
     } else if (framed.length > 1) {
       map.fitBounds(trackBounds(framed), { padding: { top: 48, bottom: 48, left: 32, right: 32 }, pitch: 40, duration: 0 });
     }
@@ -118,17 +143,27 @@ export function StreetMap({ track, plan, follow, overview, interactive = false, 
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !loaded || lat == null || lon == null) return;
+    if (!map || !loaded || lat == null || lon == null || chasing) {
+      markerRef.current?.remove();
+      markerRef.current = null;
+      return;
+    }
     if (!markerRef.current) {
       const el = document.createElement('div');
       el.innerHTML = ARROW_SVG;
       markerRef.current = new Marker({ element: el, rotationAlignment: 'viewport' }).setLngLat([lon, lat]).addTo(map);
     } else markerRef.current.setLngLat([lon, lat]);
-  }, [lat, lon, loaded]);
+  }, [lat, lon, loaded, chasing]);
 
   return (
     <View style={[styles.wrap, style]}>
       <div ref={container} style={{ position: 'absolute', inset: 0 }} />
+      {chasing ? (
+        <div
+          style={{ position: 'absolute', left: '50%', top: `${FOLLOW_AT * 100}%`, transform: 'translate(-50%, -50%)', pointerEvents: 'none' }}
+          dangerouslySetInnerHTML={{ __html: ARROW_SVG }}
+        />
+      ) : null}
       {dimmed ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dim]} /> : null}
       {/* OpenStreetMap's licence requires this credit to stay visible. */}
       <Text style={styles.credit} pointerEvents="none">

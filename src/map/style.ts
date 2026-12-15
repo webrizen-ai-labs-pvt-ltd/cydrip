@@ -11,6 +11,7 @@ const ROAD = {
   major: '#3A3F47',
   minor: '#2A2E34',
   path: '#33373E',
+  rail: '#3B3742',
 };
 
 const isClass = (...classes: string[]) => ['match', ['get', 'class'], classes, true, false] as const;
@@ -77,6 +78,15 @@ export const MAP_STYLE: StyleSpecification = {
       filter: isClass('motorway', 'trunk', 'primary', 'secondary', 'tertiary') as never,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': ROAD.major, 'line-width': width(2.2) as never },
+    },
+    {
+      // Drawn faintly, and also what road snapping uses to keep a train on its line.
+      id: 'rail',
+      type: 'line',
+      source: SOURCE,
+      'source-layer': 'transportation',
+      filter: isClass('rail', 'transit') as never,
+      paint: { 'line-color': ROAD.rail, 'line-width': width(0.7) as never, 'line-dasharray': [3, 2] },
     },
     {
       id: 'buildings',
@@ -159,3 +169,21 @@ export function trackBounds(...tracks: Track[]): [number, number, number, number
   }
   return [w, s, e, n];
 }
+
+/**
+ * Where you'll be a moment from now: the chase camera aims here and glides there over the same time,
+ * so between once-a-second GPS fixes the view keeps moving at your speed instead of stopping and
+ * jumping.
+ */
+export function leadPoint(lat: number, lon: number, heading: number | null, speed = 0, seconds = 1) {
+  if (heading == null || speed < 0.8) return { lat, lon };
+  const h = (heading * Math.PI) / 180;
+  const m = speed * seconds;
+  return {
+    lat: lat + (m * Math.cos(h)) / 110540,
+    lon: lon + (m * Math.sin(h)) / (111320 * Math.cos((lat * Math.PI) / 180)),
+  };
+}
+
+/** Where the chase camera keeps you on screen: centred, 70% of the way down. */
+export const FOLLOW_AT = 0.7;

@@ -22,7 +22,10 @@ import {
   smoothRoute,
   sustainedSpeed,
 } from './gpsFilter';
+import { getPlan } from './navigate';
+import { roadsNear } from './roads';
 import { getWeightKg } from './settings';
+import { type SnapState, snapToRoads } from './snap';
 
 const RIDE_TASK = 'cydrip-ride-location';
 const STATE_KEY = 'cydrip.activeRide';
@@ -66,6 +69,8 @@ export type ActiveRide = {
   alt: Altitude;
   /** Recent fixes for the live road view (kept short). */
   trail: [number, number][];
+  /** The road the live position is matched to, if any. */
+  snap?: SnapState;
   /** Simulated ride for trying the app without riding (dev builds only). */
   demo?: boolean;
 };
@@ -215,12 +220,26 @@ async function processFix(loc: Location.LocationObject, src: Source, recv: numbe
   next.alt = climb(r.alt, altitude, altitudeAccuracy);
   next.elevGain = next.alt.gain;
 
-  next.lastFix = { lat: filt.lat, lon: filt.lon, ts };
+  // Put the position on the road you're most likely on, using the roads the map has drawn around you.
+  // Distance stays measured from the smoothed fixes; this only changes where the line is drawn.
+  const roads = roadsNear(filt.lat, filt.lon);
+  const snap = roads.length
+    ? snapToRoads(
+        { lat: filt.lat, lon: filt.lon, ts, acc: accuracy ?? 25, speed: next.speed, heading: next.heading },
+        roads,
+        r.snap ?? null,
+      )
+    : { lat: filt.lat, lon: filt.lon, snapped: false, state: null };
+  next.snap = snap.state;
+
+  next.lastFix = { lat: snap.lat, lon: snap.lon, ts };
   if (next.moving || r.trail.length === 0) {
-    next.trail = [...r.trail, [filt.lat, filt.lon] as [number, number]].slice(-400);
+    next.trail = [...r.trail, [snap.lat, snap.lon] as [number, number]].slice(-400);
   }
   set(next);
-  await insertPoint(r.rideId, { ts, lat: filt.lat, lon: filt.lon, alt: altitude, speed: next.speed, acc: accuracy });
+  await insertPoint(r.rideId, {
+    ts, lat: snap.lat, lon: snap.lon, alt: altitude, speed: next.speed, acc: accuracy, snapped: snap.snapped,
+  });
 }
 
 // Must be defined at module scope; imported from the root layout.
@@ -237,9 +256,45 @@ let demoTimer: ReturnType<typeof setInterval> | null = null;
 let demoT = 0;
 const DEMO_ORIGIN = { lat: 12.9716, lon: 77.5946 };
 let demoPos = { ...DEMO_ORIGIN, heading: 20 };
+/** With a planned route, the demo rides along it; how far along, m. */
+let demoAlong = 0;
+/** Slowly drifting GPS error, as real GPS has, m east and north. */
+let demoErr = { e: 0, n: 0 };
+
+/** The point `m` metres along a polyline, and the direction it runs there. */
+function along(shape: [number, number][], m: number) {
+  let left = m;
+  for (let i = 0; i < shape.length - 1; i++) {
+    const [la, lo] = shape[i];
+    const [lb, lob] = shape[i + 1];
+    const kx = 111320 * Math.cos((la * Math.PI) / 180);
+    const seg = Math.hypot((lob - lo) * kx, (lb - la) * 110540);
+    if (left <= seg || i === shape.length - 2) {
+      const t = seg > 0 ? Math.min(1, left / seg) : 0;
+      return { lat: la + (lb - la) * t, lon: lo + (lob - lo) * t, heading: bearing(la, lo, lb, lob) };
+    }
+    left -= seg;
+  }
+  return null;
+}
 
 function demoFix(ts: number): Location.LocationObject {
   demoT += 1;
+  const shape = getPlan()?.route?.shape;
+  if (shape && shape.length > 1) {
+    // Ride the planned route, with GPS that wanders a few metres either side of it.
+    const v = demoT % 150 > 140 ? 0 : 5.5 + 1.2 * Math.sin(demoT / 15);
+    demoAlong += v;
+    const p = along(shape, demoAlong) ?? { ...demoPos };
+    demoErr = { e: demoErr.e * 0.92 + (Math.random() - 0.5) * 2.4, n: demoErr.n * 0.92 + (Math.random() - 0.5) * 2.4 };
+    const lat = p.lat + demoErr.n / 110540;
+    const lon = p.lon + demoErr.e / (111320 * Math.cos((p.lat * Math.PI) / 180));
+    demoPos = { lat, lon, heading: p.heading };
+    return {
+      timestamp: ts,
+      coords: { latitude: lat, longitude: lon, altitude: 900, accuracy: 6, altitudeAccuracy: 3, heading: v > 0 ? p.heading : null, speed: v },
+    };
+  }
   const run = state?.kind === 'run';
   const stopped = demoT % 150 > 135; // a red light every 2.5 minutes
   const speed = stopped
@@ -281,9 +336,12 @@ function stopDemoFeed() {
 /** Starts a simulated ride or run with a few minutes already done, so every screen has data. */
 export async function startDemoRide(kind: ActivityKind = 'ride'): Promise<void> {
   const now = Date.now();
-  const history = kind === 'run' ? 420 : 240;
+  // With a planned route, start at its beginning so the whole way can be watched.
+  const history = getPlan()?.route ? 3 : kind === 'run' ? 420 : 240;
   const startedAt = now - history * 1000;
   demoT = 0;
+  demoAlong = 0;
+  demoErr = { e: 0, n: 0 };
   demoPos = { ...DEMO_ORIGIN, heading: 20 };
   const rideId = await createRide(activityTitle(startedAt, kind), startedAt, kind);
   set(newRide(rideId, startedAt, kind, true));
@@ -422,6 +480,7 @@ export async function resumeRide(): Promise<void> {
     odo: newOdometer(),
     heardTs: null,
     lastAcc: null,
+    snap: null,
     recentSpeeds: [],
   });
   await startUpdates();

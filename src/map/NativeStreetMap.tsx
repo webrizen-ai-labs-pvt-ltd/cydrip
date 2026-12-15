@@ -1,15 +1,23 @@
 // Native 3D street map (Android/iOS) using MapLibre. Loaded only via StreetMap.tsx when the native
 // module is present; the web build uses StreetMap.web.tsx.
-import { Camera, GeoJSONSource, Layer, Map, Marker } from '@maplibre/maplibre-react-native';
-import { useMemo, useState } from 'react';
+//
+// While chasing you, the camera aims a second ahead of your last fix and glides there over a second, so
+// the view moves smoothly at your speed between GPS fixes. Your arrow is drawn at the fixed spot the
+// camera keeps you in, so it never jumps. The map also hands the roads it draws around you to road
+// snapping (lib/roads.ts).
+import { Camera, GeoJSONSource, Layer, Map, type MapRef, Marker } from '@maplibre/maplibre-react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { addRoadFeatures, ROAD_LAYERS } from '@/lib/roads';
 import { colors, fonts } from '@/theme';
 import { DestPin } from './DestPin';
 import { YouArrow } from './YouArrow';
 import {
   ATTRIBUTION,
   FOLLOW,
+  FOLLOW_AT,
+  leadPoint,
   MAP_STYLE,
   PLAN_LINE,
   ROUTE_GLOW,
@@ -20,13 +28,18 @@ import {
 } from './style';
 import type { StreetMapProps } from './types';
 
+const ARROW = 36;
+
 export function NativeStreetMap({ track, plan, follow, overview, interactive = false, dimmed, style }: StreetMapProps) {
-  const [height, setHeight] = useState(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const map = useRef<MapRef>(null);
+  const lastQuery = useRef(0);
   const route = useMemo(() => routeGeoJSON(track), [track]);
   const planned = useMemo(() => (plan && plan.length > 1 ? routeGeoJSON(plan) : null), [plan]);
   const dest = plan && plan.length > 1 ? plan[plan.length - 1] : null;
   const lat = follow?.lat;
   const lon = follow?.lon;
+  const chasing = follow != null && !overview;
   const bounds = useMemo(() => {
     const all = [...(plan ?? []), ...track, ...(lat != null && lon != null ? [[lat, lon] as [number, number]] : [])];
     return all.length > 1 ? trackBounds(all) : null;
@@ -34,24 +47,48 @@ export function NativeStreetMap({ track, plan, follow, overview, interactive = f
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan, track, overview ? null : lat, overview ? null : lon]);
 
-  // Follow: you sit ~70% down the view so most of the screen shows what's ahead.
-  const camera = follow && !overview
-    ? {
-        center: [follow.lon, follow.lat] as [number, number],
-        zoom: FOLLOW.zoom,
-        pitch: FOLLOW.pitch,
-        bearing: follow.heading ?? 0,
-        padding: { top: height * 0.4, bottom: 0, left: 0, right: 0 },
-        duration: 900,
-        easing: 'linear' as const,
-      }
-    : bounds
-      ? { bounds, padding: { top: 56, bottom: 48, left: 40, right: 40 }, pitch: overview ? 30 : 40, bearing: 0, duration: 600 }
-      : null;
+  // Collect the roads drawn around you for snapping, at most every 1.5 s.
+  useEffect(() => {
+    if (!chasing || !size.width) return;
+    const now = Date.now();
+    if (now - lastQuery.current < 1500) return;
+    lastQuery.current = now;
+    const x = size.width / 2;
+    const y = size.height * FOLLOW_AT;
+    map.current
+      ?.queryRenderedFeatures(
+        [
+          [Math.max(0, x - 180), Math.max(0, y - 220)],
+          [Math.min(size.width, x + 180), Math.min(size.height, y + 140)],
+        ],
+        { layers: ROAD_LAYERS },
+      )
+      .then(addRoadFeatures)
+      .catch(() => {});
+  }, [chasing, lat, lon, size]);
+
+  // Chase: aim where you'll be in a second and glide there in a second, so motion never stops between
+  // fixes. You sit 70% of the way down the view so most of the screen shows what's ahead.
+  const lead = follow ? leadPoint(follow.lat, follow.lon, follow.heading, follow.speed) : null;
+  const camera =
+    chasing && lead
+      ? {
+          center: [lead.lon, lead.lat] as [number, number],
+          zoom: FOLLOW.zoom,
+          pitch: FOLLOW.pitch,
+          bearing: follow.heading ?? 0,
+          padding: { top: size.height * (FOLLOW_AT - 0.5) * 2, bottom: 0, left: 0, right: 0 },
+          duration: 1000,
+          easing: 'linear' as const,
+        }
+      : bounds
+        ? { bounds, padding: { top: 56, bottom: 48, left: 40, right: 40 }, pitch: overview ? 30 : 40, bearing: 0, duration: 600 }
+        : null;
 
   return (
-    <View style={[styles.wrap, style]} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+    <View style={[styles.wrap, style]} onLayout={(e) => setSize(e.nativeEvent.layout)}>
       <Map
+        ref={map}
         style={StyleSheet.absoluteFill}
         mapStyle={MAP_STYLE}
         dragPan={interactive}
@@ -81,12 +118,20 @@ export function NativeStreetMap({ track, plan, follow, overview, interactive = f
             <DestPin />
           </Marker>
         ) : null}
-        {follow ? (
+        {follow && !chasing ? (
           <Marker lngLat={[follow.lon, follow.lat]} anchor="center">
             <YouArrow />
           </Marker>
         ) : null}
       </Map>
+      {chasing && size.height ? (
+        <View
+          pointerEvents="none"
+          style={[styles.you, { left: size.width / 2 - ARROW / 2, top: size.height * FOLLOW_AT - ARROW / 2 }]}
+        >
+          <YouArrow />
+        </View>
+      ) : null}
       {dimmed ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dim]} /> : null}
       {/* OpenStreetMap's licence requires this credit to stay visible. */}
       <Text style={styles.credit} pointerEvents="none">
@@ -98,6 +143,7 @@ export function NativeStreetMap({ track, plan, follow, overview, interactive = f
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, alignSelf: 'stretch', minHeight: 160, backgroundColor: colors.ink, overflow: 'hidden' },
+  you: { position: 'absolute', width: ARROW, height: ARROW, alignItems: 'center', justifyContent: 'center' },
   dim: { backgroundColor: colors.ink, opacity: 0.45 },
   credit: { position: 'absolute', left: 8, bottom: 6, color: colors.fog, fontFamily: fonts.body, fontSize: 10, opacity: 0.8 },
 });

@@ -351,6 +351,7 @@ function Dashboard({ ride }: { ride: ActiveRide }) {
           trail={ride.trail}
           position={ride.lastFix}
           heading={ride.heading}
+          speed={recording ? ride.speed : 0}
           distanceM={ride.distanceM}
           dimmed={!recording}
           plan={plan?.route?.shape}

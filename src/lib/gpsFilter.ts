@@ -188,7 +188,6 @@ export function odometer(state: OdoState, fix: Fix, cfg: OdoConfig): OdoStep {
     // (Doppler) speed agrees, or the next fix carries on the same way at the same pace, as a train does.
     const dt = (fix.ts - prev.ts) / 1000;
     const jump = distanceM(prev.lat, prev.lon, fix.lat, fix.lon);
-    const v = jump / dt;
     // The slowest you could have gone, given both positions may be off by their error: a rough
     // cell-tower fix can't prove a glitch, only a precise one can.
     const vMin = Math.max(0, jump - fix.acc - Math.sqrt(prev.variance)) / dt;

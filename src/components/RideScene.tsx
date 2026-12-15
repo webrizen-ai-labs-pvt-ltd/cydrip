@@ -14,6 +14,7 @@ export function RideScene({
   trail,
   position,
   heading,
+  speed = 0,
   distanceM,
   dimmed,
   plan,
@@ -22,6 +23,8 @@ export function RideScene({
   trail: [number, number][];
   position: { lat: number; lon: number } | null;
   heading: number | null;
+  /** Current speed, m/s: the map glides ahead at it between fixes. */
+  speed?: number;
   distanceM: number;
   dimmed?: boolean;
   /** Planned route to a destination, if any. */
@@ -39,7 +42,7 @@ export function RideScene({
         <StreetMap
           track={trail}
           plan={plan}
-          follow={position ? { ...position, heading } : null}
+          follow={position ? { ...position, heading, speed } : null}
           overview={overview && hasPlan}
           dimmed={dimmed}
         />

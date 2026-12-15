@@ -11,7 +11,7 @@ export type StreetMapProps = {
    * Chase-camera mode: keep this position centred low on screen, tilted, turned to `heading`.
    * Leave out to frame the whole track instead.
    */
-  follow?: { lat: number; lon: number; heading: number | null } | null;
+  follow?: { lat: number; lon: number; heading: number | null; speed?: number } | null;
   /** Frame the whole planned route (and you) instead of chasing. */
   overview?: boolean;
   /** Allow pan / zoom / tilt. Off on the ride dashboard so bumps don't move the map. */
