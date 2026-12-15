@@ -107,6 +107,9 @@ CREATE INDEX IF NOT EXISTS fixes_ride ON fixes (ride_id);
   if (!cols.includes('gap_ms')) await db.execAsync('ALTER TABLE rides ADD COLUMN gap_ms INTEGER NOT NULL DEFAULT 0');
   // v5: time with only imprecise fixes.
   if (!cols.includes('weak_ms')) await db.execAsync('ALTER TABLE rides ADD COLUMN weak_ms INTEGER NOT NULL DEFAULT 0');
+  // v6: points placed on a road by the live road snapping.
+  const pcols = (await db.getAllAsync<{ name: string }>('PRAGMA table_info(points)')).map((c) => c.name);
+  if (!pcols.includes('snapped')) await db.execAsync('ALTER TABLE points ADD COLUMN snapped INTEGER NOT NULL DEFAULT 0');
   return db;
 }
 
@@ -129,12 +132,26 @@ export async function createRide(title: string, startedAt: number, kind: Activit
   return r.lastInsertRowId;
 }
 
-export async function insertPoint(rideId: number, p: Point & { acc: number | null }): Promise<void> {
+export async function insertPoint(rideId: number, p: Point & { acc: number | null; snapped?: boolean }): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    'INSERT INTO points (ride_id, ts, lat, lon, alt, speed, acc) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    rideId, p.ts, p.lat, p.lon, p.alt, p.speed, p.acc,
+    'INSERT INTO points (ride_id, ts, lat, lon, alt, speed, acc, snapped) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    rideId, p.ts, p.lat, p.lon, p.alt, p.speed, p.acc, p.snapped ? 1 : 0,
   );
+}
+
+/** The route with what the smoother needs: how precise each point is, and whether it sits on a road. */
+export async function getTrack(rideId: number): Promise<{ ts: number; lat: number; lon: number; acc: number | null; snapped: number }[]> {
+  const db = await getDb();
+  return db.getAllAsync('SELECT ts, lat, lon, acc, snapped FROM points WHERE ride_id = ? ORDER BY ts', rideId);
+}
+
+/** Moves the route's points to smoothed positions, matched by time. */
+export async function moveTrack(rideId: number, pts: { ts: number; lat: number; lon: number }[]): Promise<void> {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    for (const p of pts) await db.runAsync('UPDATE points SET lat = ?, lon = ? WHERE ride_id = ? AND ts = ?', p.lat, p.lon, rideId, p.ts);
+  });
 }
 
 export async function insertFix(rideId: number, f: RawFix): Promise<void> {

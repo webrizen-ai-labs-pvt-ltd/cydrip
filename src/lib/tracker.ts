@@ -9,17 +9,24 @@ import { useSyncExternalStore } from 'react';
 
 import { colors } from '@/theme';
 import { ACTIVITY, ActivityKind, isKind } from './activity';
-import { createRide, deleteRide, finishRide, getPoints, insertFix, insertPoint, setPreview } from './db';
+import { createRide, deleteRide, finishRide, getPoints, getTrack, insertFix, insertPoint, moveTrack, setPreview } from './db';
 import { activityTitle, bearing, estimateCalories, simplifyTrack } from './format';
-import { type Altitude, climb, measuredSpeed, newOdometer, odometer, type OdoState, sustainedSpeed } from './gpsFilter';
+import {
+  accuracyLimit,
+  type Altitude,
+  climb,
+  measuredSpeed,
+  newOdometer,
+  odometer,
+  type OdoState,
+  smoothRoute,
+  sustainedSpeed,
+} from './gpsFilter';
 import { getWeightKg } from './settings';
 
 const RIDE_TASK = 'cydrip-ride-location';
 const STATE_KEY = 'cydrip.activeRide';
 
-// Weak fixes are still useful: the filter weighs each by its accuracy. Only truly useless ones go.
-const MAX_ACCURACY = 75; // m
-const FIRST_FIX_ACCURACY = 40; // m — the first fix of a segment must be at least this good
 
 export type RideStatus = 'recording' | 'paused';
 
@@ -50,8 +57,10 @@ export type ActiveRide = {
   heardTs: number | null;
   /** Time with no fix at all for over 10 s, ms. */
   gapMs: number;
-  /** Time when fixes came but were too imprecise to use, ms. */
+  /** Time when fixes came but were too imprecise to use, or only rough ones could be, ms. */
   weakMs: number;
+  /** Accuracy of the last fix used, m: after a rough one, rough ones keep being followed. */
+  lastAcc?: number | null;
   /** Last few moving speeds, so one glitchy reading can't set max speed. */
   recentSpeeds: number[];
   alt: Altitude;
@@ -156,8 +165,14 @@ async function processFix(loc: Location.LocationObject, src: Source, recv: numbe
 
   const since = r.heardTs != null ? ts - r.heardTs : 0;
   const heard = { heardTs: ts, gapMs: r.gapMs + (since > 10_000 ? since - 1000 : 0) };
-  // Warm-up: the first fix of a segment must be reasonable; after that, only drop useless ones.
-  const limit = r.odo.filt ? MAX_ACCURACY : FIRST_FIX_ACCURACY;
+  // Warm-up: the first fix of a segment must be reasonable; after that, only drop useless ones,
+  // unless GPS has gone quiet (inside a train or bus) and rough fixes are all there is.
+  const limit = accuracyLimit({
+    hasFix: r.odo.filt != null,
+    sinceUsedMs: r.odo.filt ? ts - r.odo.filt.ts : 0,
+    lastAcc: r.lastAcc ?? null,
+    sinceStartMs: ts - r.segmentStart,
+  });
   if (accuracy != null && accuracy > limit) {
     set({ ...r, ...heard, accuracy, weakMs: r.weakMs + Math.min(since, 10_000) });
     return log('weak');
@@ -173,10 +188,12 @@ async function processFix(loc: Location.LocationObject, src: Source, recv: numbe
     set({ ...r, ...heard });
     return log('jump');
   }
-  log('used');
+  const rough = accuracy != null && accuracy > 75;
+  log(rough ? 'rough' : 'used');
   const odo = step.state;
   const filt = odo.filt!;
-  const next: ActiveRide = { ...r, ...heard, accuracy, odo };
+  const next: ActiveRide = { ...r, ...heard, accuracy, odo, lastAcc: accuracy };
+  if (rough) next.weakMs = r.weakMs + Math.min(since, 10_000);
 
   next.distanceM += step.addDistance;
   next.movingMs += step.addMovingMs;
@@ -404,6 +421,7 @@ export async function resumeRide(): Promise<void> {
     lastFix: null,
     odo: newOdometer(),
     heardTs: null,
+    lastAcc: null,
     recentSpeeds: [],
   });
   await startUpdates();
@@ -445,6 +463,14 @@ export async function finishActiveRide(save: boolean): Promise<number | null> {
     gap_ms: Math.round(final.gapMs),
     weak_ms: Math.round(final.weakMs),
   });
+  // Iron the wobble out of the saved route now that the whole of it is known.
+  try {
+    const track = await getTrack(final.rideId);
+    const smooth = smoothRoute(track.map((p) => ({ ...p, acc: p.snapped ? 2 : p.acc })));
+    await moveTrack(final.rideId, track.map((p, i) => ({ ts: p.ts, ...smooth[i] })));
+  } catch (e) {
+    console.warn('[cydrip] could not smooth the route', e);
+  }
   const pts = await getPoints(final.rideId);
   await setPreview(final.rideId, simplifyTrack(pts.map((p) => [p.lat, p.lon])));
   return final.rideId;

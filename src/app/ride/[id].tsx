@@ -129,8 +129,8 @@ export default function ActivityDetail() {
           <View style={s.notice} accessibilityRole="alert">
             <Text style={s.noticeTitle}>Weak GPS for {Math.round(ride.weak_ms / 60000)} min of this {noun}</Text>
             <Text style={s.noticeBody}>
-              Fixes came but were too imprecise to use, which happens near tall buildings and under trees. Distance
-              may read short.
+              GPS was weak or blocked, as inside trains and buses, near tall buildings or under trees. CyDrip
+              followed rough position fixes where it could, so distance and route are estimates for that stretch.
             </Text>
           </View>
         ) : null}

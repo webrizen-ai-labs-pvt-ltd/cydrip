@@ -35,7 +35,7 @@ export function summarize(fixes: RawFix[]): GpsSummary | null {
   const accs = firsts.map((f) => f.acc).filter((a): a is number => a != null);
   return {
     fixes: firsts.length,
-    used: firsts.filter((f) => f.verdict === 'used').length,
+    used: firsts.filter((f) => f.verdict === 'used' || f.verdict === 'rough').length,
     every: median(gaps),
     sparse: gaps.filter((g) => g > 5).reduce((a, g) => a + g, 0) / total,
     withSpeed: firsts.filter((f) => f.speed != null && f.speed > 0.3).length / firsts.length,
