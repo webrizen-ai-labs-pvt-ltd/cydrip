@@ -12,12 +12,12 @@ const MAP = {
   light: {
     ground: '#ECEFF4', park: '#D6EBDC', green: '#E0EEE2', water: '#BBD8F2',
     major: '#FFFFFF', minor: '#FFFFFF', path: '#C9D0DB', rail: '#AEB6C3',
-    building: '#DCE1E9', light: 0.25,
+    building: '#D9DEE7', buildingTall: '#F3F5F9', buildingOpacity: 0.9, light: 0.3,
   },
   dark: {
     ground: '#0A0F1A', park: '#0D1918', green: '#0C1517', water: '#0E1C31',
     major: '#2E3B52', minor: '#1F2839', path: '#283248', rail: '#30364A',
-    building: '#172032', light: 0.35,
+    building: '#141C2C', buildingTall: '#26324A', buildingOpacity: 0.88, light: 0.42,
   },
 };
 
@@ -37,7 +37,8 @@ export function mapStyle(): StyleSpecification {
   sources: {
     [SOURCE]: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
   },
-  light: { anchor: 'viewport', color: '#ffffff', intensity: m.light, position: [1.2, 200, 40] },
+  // Light from high up and to the left of the view, so building faces facing you are shaded apart.
+  light: { anchor: 'viewport', color: '#ffffff', intensity: m.light, position: [1.15, 210, 35] },
   layers: [
     { id: 'ground', type: 'background', paint: { 'background-color': m.ground } },
     {
@@ -99,17 +100,28 @@ export function mapStyle(): StyleSpecification {
       paint: { 'line-color': m.rail, 'line-width': width(0.7) as never, 'line-dasharray': [3, 2] },
     },
     {
+      // Buildings rise out of the ground as the camera closes in (zoom 15 to 16.6), so they grow up
+      // around you when the view zooms into a junction. Taller ones are lighter, catching more sky.
       id: 'buildings',
       type: 'fill-extrusion',
       source: SOURCE,
       'source-layer': 'building',
-      minzoom: 14,
+      minzoom: 14.5,
       filter: ['!', ['has', 'hide_3d']] as never,
       paint: {
-        'fill-extrusion-color': m.building,
-        'fill-extrusion-height': ['get', 'render_height'] as never,
-        'fill-extrusion-base': ['get', 'render_min_height'] as never,
-        'fill-extrusion-opacity': 0.92,
+        'fill-extrusion-color': [
+          'interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6],
+          0, m.building, 40, m.buildingTall,
+        ] as never,
+        'fill-extrusion-height': [
+          'interpolate', ['linear'], ['zoom'],
+          15, 0, 16.6, ['coalesce', ['get', 'render_height'], 6],
+        ] as never,
+        'fill-extrusion-base': [
+          'interpolate', ['linear'], ['zoom'],
+          15, 0, 16.6, ['coalesce', ['get', 'render_min_height'], 0],
+        ] as never,
+        'fill-extrusion-opacity': m.buildingOpacity,
         'fill-extrusion-vertical-gradient': true,
       },
     },
@@ -147,18 +159,68 @@ export const routeLine = () =>
     'line-width': ['interpolate', ['exponential', 2], ['zoom'], 12, 2.5, 17, 7, 19, 20],
   }) as const;
 
-/** The planned route: quiet and neutral, so your own blue track reads on top of it. */
+/** The planned route you've already passed: quiet and neutral. */
 export const planLine = () =>
   ({
     'line-color': colors.paper,
-    'line-opacity': scheme() === 'light' ? 0.32 : 0.5,
+    'line-opacity': scheme() === 'light' ? 0.22 : 0.35,
     'line-width': ['interpolate', ['exponential', 2], ['zoom'], 12, 3, 17, 9, 19, 26],
   }) as const;
 
+/** The planned route still ahead: your route's blue with a crisp edge and a soft glow under it. */
+export const aheadGlow = () =>
+  ({
+    'line-color': colors.lane,
+    'line-opacity': scheme() === 'light' ? 0.22 : 0.32,
+    'line-blur': 6,
+    'line-width': ['interpolate', ['exponential', 2], ['zoom'], 12, 10, 17, 30, 19, 80],
+  }) as const;
+
+export const aheadCasing = () =>
+  ({
+    'line-color': scheme() === 'light' ? '#1A3FA8' : '#0B1A3D',
+    'line-width': ['interpolate', ['exponential', 2], ['zoom'], 12, 4.5, 17, 13, 19, 36],
+  }) as const;
+
+export const aheadLine = () =>
+  ({
+    'line-color': colors.lane,
+    'line-width': ['interpolate', ['exponential', 2], ['zoom'], 12, 3, 17, 9, 19, 26],
+  }) as const;
+
+/**
+ * The next turn painted on the road (see director.ts turnMarks): a white arrow with a dark edge, a
+ * glow on the junction, and for junctions that are easy to get wrong a standing ring of light.
+ */
+export const turnPaint = () => {
+  const edge = scheme() === 'light' ? '#0C1426' : '#05080F';
+  const w = (base: number) => ['interpolate', ['exponential', 2], ['zoom'], 15, base * 0.4, 18, base * 1.6, 20, base * 6.4];
+  return {
+    shaftCasing: { 'line-color': edge, 'line-width': w(11), 'line-opacity': 0.85 },
+    shaft: { 'line-color': '#FFFFFF', 'line-width': w(7) },
+    head: { 'fill-color': '#FFFFFF', 'fill-antialias': true },
+    headEdge: { 'line-color': edge, 'line-width': w(1.6), 'line-opacity': 0.85 },
+    spot: {
+      'circle-color': colors.accent,
+      'circle-blur': 1,
+      'circle-opacity': ['interpolate', ['linear'], ['get', 'score'], 0, 0.25, 1, 0.6],
+      'circle-radius': w(26),
+      'circle-pitch-alignment': 'map',
+    },
+    ring: {
+      'fill-extrusion-color': colors.accent,
+      'fill-extrusion-height': 7,
+      'fill-extrusion-base': 0,
+      'fill-extrusion-opacity': 0.55,
+      'fill-extrusion-vertical-gradient': true,
+    },
+  } as const;
+};
+
 export const ROUTE_LAYOUT = { 'line-cap': 'round', 'line-join': 'round' } as const;
 
-/** Chase-camera framing used while riding. */
-export const FOLLOW = { zoom: 17.2, pitch: 62 };
+/** Chase-camera framing before the camera director has a fix to work from. */
+export const FOLLOW = { zoom: 17.2, pitch: 55 };
 
 export const ATTRIBUTION = 'OpenFreeMap  © OpenMapTiles  © OpenStreetMap contributors';
 

@@ -8,8 +8,12 @@ type Feature = {
   properties?: Record<string, unknown> | null;
 };
 
-const MAX_ROADS = 800;
+const MAX_ROADS = 1200;
 const roads = new Map<string, Road & { lat: number; lon: number }>();
+let version = 0;
+
+/** Goes up whenever new roads arrive, so work that depends on them knows to redo it. */
+export const roadsVersion = () => version;
 
 /** The OpenMapTiles road class to the kinds snapping knows. */
 function kindOf(cls: unknown): RoadKind | null {
@@ -42,6 +46,7 @@ function add(kind: RoadKind, line: number[][]) {
   const b = pts[pts.length - 1];
   const key = `${kind}:${a[0].toFixed(6)},${a[1].toFixed(6)}:${b[0].toFixed(6)},${b[1].toFixed(6)}:${pts.length}`;
   if (roads.has(key)) return;
+  version++;
   const mid = pts[Math.floor(pts.length / 2)];
   roads.set(key, { kind, pts, lat: mid[0], lon: mid[1] });
 }

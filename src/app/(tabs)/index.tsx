@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Location from 'expo-location';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -304,6 +304,11 @@ function Dashboard({ ride }: { ride: ActiveRide }) {
   const plan = usePlan();
   const g = useGuidance(ride, plan);
   useVoiceGuide(g, plan, ride);
+  const route = plan?.route ?? null;
+  const nav = useMemo(
+    () => (g && route ? { route, along: g.along, next: g.next, toNext: g.toNext, offRoute: g.offRoute } : null),
+    [g, route],
+  );
 
   async function onPauseResume() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -365,6 +370,8 @@ function Dashboard({ ride }: { ride: ActiveRide }) {
         distanceM={ride.distanceM}
         dimmed={!recording}
         plan={plan?.route?.shape}
+        nav={nav}
+        accuracy={ride.demo ? null : ride.accuracy}
         toggleBottom={(plan ? 76 : 12) + (landscape ? 0 : radius.lg)}
       />
       {plan ? (

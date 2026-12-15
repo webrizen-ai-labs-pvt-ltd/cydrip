@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { setViewMode, useViewMode } from '@/lib/settings';
 import { MAP_AVAILABLE } from '@/map/available';
 import { StreetMap } from '@/map/StreetMap';
+import type { MapNav } from '@/map/useDirector';
 import { colors, fonts, themed } from '@/theme';
 import { FlexRoadView } from './RoadView';
 
@@ -19,6 +20,8 @@ export function RideScene({
   dimmed,
   plan,
   overview,
+  nav,
+  accuracy,
   toggleBottom = 12,
 }: {
   trail: [number, number][];
@@ -32,6 +35,10 @@ export function RideScene({
   plan?: [number, number][] | null;
   /** Show the whole planned route instead of chasing you. */
   overview?: boolean;
+  /** Where you are on the planned route, for the camera at turns and the turn drawn on the road. */
+  nav?: MapNav | null;
+  /** GPS uncertainty, metres. */
+  accuracy?: number | null;
   /** How far up from the bottom to put the map/simple switch, so it clears anything floating there. */
   toggleBottom?: number;
 }) {
@@ -47,6 +54,8 @@ export function RideScene({
           plan={plan}
           follow={position ? { ...position, heading, speed } : null}
           overview={overview && hasPlan}
+          nav={nav}
+          accuracy={accuracy}
           dimmed={dimmed}
         />
       ) : (
