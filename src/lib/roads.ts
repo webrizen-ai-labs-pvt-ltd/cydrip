@@ -38,7 +38,7 @@ function kindOf(cls: unknown): RoadKind | null {
   }
 }
 
-function add(kind: RoadKind, line: number[][]) {
+function add(kind: RoadKind, line: number[][], oneway: number) {
   if (line.length < 2) return;
   const pts = line.map(([lon, lat]) => [lat, lon] as [number, number]);
   // Tiles cut roads at their edges and the same piece comes back on every query: key by its ends.
@@ -48,7 +48,7 @@ function add(kind: RoadKind, line: number[][]) {
   if (roads.has(key)) return;
   version++;
   const mid = pts[Math.floor(pts.length / 2)];
-  roads.set(key, { kind, pts, lat: mid[0], lon: mid[1] });
+  roads.set(key, { kind, pts, oneway, lat: mid[0], lon: mid[1] });
 }
 
 /** Adds road features returned by the map's queryRenderedFeatures. */
@@ -57,8 +57,9 @@ export function addRoadFeatures(features: Feature[]) {
     const kind = kindOf(f.properties?.class);
     const g = f.geometry;
     if (!kind || !g) continue;
-    if (g.type === 'LineString') add(kind, g.coordinates as number[][]);
-    else if (g.type === 'MultiLineString') for (const l of g.coordinates as number[][][]) add(kind, l);
+    const oneway = Number(f.properties?.oneway) || 0;
+    if (g.type === 'LineString') add(kind, g.coordinates as number[][], oneway);
+    else if (g.type === 'MultiLineString') for (const l of g.coordinates as number[][][]) add(kind, l, oneway);
   }
   if (roads.size > MAX_ROADS) {
     // Oldest first: a Map keeps insertion order.

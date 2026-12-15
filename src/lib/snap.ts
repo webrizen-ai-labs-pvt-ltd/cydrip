@@ -13,8 +13,11 @@
 
 export type RoadKind = 'major' | 'minor' | 'path' | 'rail';
 
-/** A road as a polyline of [lat, lon]. */
-export type Road = { kind: RoadKind; pts: [number, number][] };
+/**
+ * A road as a polyline of [lat, lon]. `oneway` is 1 when traffic runs in the order of the points, -1
+ * against it, and 0 or missing both ways. Each side of a divided road is drawn as its own one-way line.
+ */
+export type Road = { kind: RoadKind; pts: [number, number][]; oneway?: number };
 
 export type SnapState = {
   lat: number;
@@ -59,10 +62,10 @@ export function snapToRoads(p: SnapInput, roads: Road[], prev: SnapState): SnapR
 
   // Where carrying on from the last snapped point would put you.
   let expect: readonly [number, number] | null = null;
+  const h = rad(p.heading ?? prev?.dir ?? 0);
   if (prev && p.ts - prev.ts < 15_000) {
     const dt = (p.ts - prev.ts) / 1000;
     const [x, y] = toXY(prev.lat, prev.lon);
-    const h = rad(p.heading ?? prev.dir);
     const go = p.speed * dt;
     expect = [x + go * Math.sin(h), y + go * Math.cos(h)];
   }
@@ -89,8 +92,27 @@ export function snapToRoads(p: SnapInput, roads: Road[], prev: SnapState): SnapR
       if (d > radius) continue;
       const dir = (deg(Math.atan2(dx, dy)) + 360) % 360;
       let cost = (d / sigma) ** 2 + prior;
-      if (p.heading != null && p.speed > 1.5) cost += (across(dir, p.heading) / 25) ** 2;
-      if (expect) cost += (Math.hypot(fx - expect[0], fy - expect[1]) / Math.max(15, p.acc)) ** 2;
+      if (p.heading != null && p.speed > 1.5) {
+        cost += (across(dir, p.heading) / 25) ** 2;
+        // A one-way line running against you: usually the other side of a divided road. Mild, as
+        // cyclists and runners do go against the flow.
+        if (road.oneway && p.speed > 3) {
+          const along = road.oneway > 0 ? dir : (dir + 180) % 360;
+          if (Math.abs(((along - p.heading + 540) % 360) - 180) > 100) cost += 1.5;
+        }
+      }
+      if (expect) {
+        const ex = fx - expect[0];
+        const ey = fy - expect[1];
+        cost += (Math.hypot(ex, ey) / Math.max(15, p.acc)) ** 2;
+        if (p.speed > 1.5) {
+          // Sideways from where you were heading. Between fixes you drift a metre or two at most, so a
+          // big sideways jump is GPS noise pulling toward a parallel road: the other side of a divided
+          // road, a service road. Capped, so moving to a road that really is closer still wins.
+          const side = Math.abs(ex * Math.cos(h) - ey * Math.sin(h));
+          cost += Math.min((side / 4) ** 2, 4);
+        }
+      }
       if (!best || cost < best.cost) {
         if (best) second = Math.min(second, best.cost);
         best = { cost, x: fx, y: fy, kind: road.kind, dir };
