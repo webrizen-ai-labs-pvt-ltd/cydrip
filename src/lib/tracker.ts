@@ -7,7 +7,7 @@ import * as TaskManager from 'expo-task-manager';
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
-import { colors } from '@/theme';
+import { nightColors } from '@/theme';
 import { ACTIVITY, ActivityKind, isKind } from './activity';
 import { createRide, deleteRide, finishRide, getPoints, getTrack, insertFix, insertPoint, moveTrack, setPreview } from './db';
 import { activityTitle, bearing, estimateCalories, simplifyTrack } from './format';
@@ -421,7 +421,7 @@ async function startUpdates() {
     foregroundService: {
       notificationTitle: ACTIVITY[state?.kind ?? 'ride'].notificationTitle,
       notificationBody: 'Tap to open CyDrip.',
-      notificationColor: colors.lane,
+      notificationColor: nightColors.accent,
       killServiceOnDestroy: false,
     },
   });

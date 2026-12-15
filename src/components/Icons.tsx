@@ -48,3 +48,10 @@ export const CloseIcon = ({ size = 24, color }: P) => (
     <Path d="M6 6l12 12M18 6 6 18" />
   </Svg>
 );
+
+export const SpeakerIcon = ({ size = 24, color, muted }: P & { muted?: boolean }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill={color} />
+    {muted ? <Path d="m16 9.5 5 5m0-5-5 5" /> : <Path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />}
+  </Svg>
+);

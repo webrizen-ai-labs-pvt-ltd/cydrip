@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { downsample, LineChart } from '@/components/LineChart';
@@ -13,7 +13,7 @@ import { useViewMode } from '@/lib/settings';
 import { computeSplits, splitSpeed } from '@/lib/splits';
 import { MAP_AVAILABLE } from '@/map/available';
 import { StreetMap } from '@/map/StreetMap';
-import { colors, fonts, space, type } from '@/theme';
+import { colors, fonts, space, type, themed } from '@/theme';
 
 export default function ActivityDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -221,7 +221,7 @@ export default function ActivityDetail() {
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.ink },
   map: { backgroundColor: colors.asphalt, alignItems: 'center', justifyContent: 'center' },
   body: { padding: space.lg, gap: space.lg },
@@ -248,4 +248,4 @@ const s = StyleSheet.create({
   noticeLink: { color: colors.paper, fontFamily: fonts.bodySemi, fontSize: 15, textDecorationLine: 'underline' },
   delete: { alignSelf: 'flex-start', paddingVertical: space.sm },
   deleteText: { color: colors.rec, fontFamily: fonts.bodySemi, fontSize: type.body },
-});
+}));

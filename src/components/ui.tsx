@@ -1,9 +1,52 @@
 import * as Haptics from 'expo-haptics';
-import { ReactNode, useMemo, useRef, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Linking, Pressable, StyleSheet, Text, TextStyle, View, ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { colors, fonts, type } from '@/theme';
+import { colors, fonts, radius, scheme, space, type, themed } from '@/theme';
+
+/** A raised, rounded panel: a soft shadow by day, a hairline edge at night. */
+export function Card({ children, style, pad = true }: { children: ReactNode; style?: ViewStyle; pad?: boolean }) {
+  return <View style={[s.card, pad && { padding: space.md }, style]}>{children}</View>;
+}
+
+/**
+ * A number that counts smoothly to each new value instead of jumping, so readings that update once a
+ * second still feel continuous. Only this text redraws while it moves.
+ */
+export function TweenNumber({
+  value,
+  format,
+  style,
+  duration = 700,
+}: {
+  value: number;
+  format: (v: number) => string;
+  style?: TextStyle | TextStyle[];
+  duration?: number;
+}) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  const frame = useRef<number | null>(null);
+  useEffect(() => {
+    const start = from.current;
+    const t0 = Date.now();
+    if (frame.current != null) cancelAnimationFrame(frame.current);
+    const step = () => {
+      const k = Math.min(1, (Date.now() - t0) / duration);
+      const e = 1 - (1 - k) * (1 - k); // ease out
+      const v = start + (value - start) * e;
+      from.current = v;
+      setShown(v);
+      frame.current = k < 1 ? requestAnimationFrame(step) : null;
+    };
+    frame.current = requestAnimationFrame(step);
+    return () => {
+      if (frame.current != null) cancelAnimationFrame(frame.current);
+    };
+  }, [value, duration]);
+  return <Text style={style}>{format(shown)}</Text>;
+}
 
 /** A number with its unit, and a quiet label underneath. */
 export function Metric({
@@ -68,7 +111,7 @@ export function Segmented<T extends string>({
             onPress={() => onChange(o.value)}
             style={[s.segItem, on && s.segOn]}
           >
-            <Text style={[s.segText, { color: on ? colors.ink : colors.fog }]}>{o.label}</Text>
+            <Text style={[s.segText, { color: on ? colors.paper : colors.fog }]}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -138,7 +181,7 @@ export function Button({
       ]}
     >
       {icon}
-      <Text style={[s.buttonText, { color: primary ? colors.ink : colors.paper }]}>{title}</Text>
+      <Text style={[s.buttonText, { color: primary ? colors.onAccent : colors.paper }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -198,28 +241,35 @@ export function HoldButton({
       accessibilityHint="Press and hold to confirm"
       onPressIn={begin}
       onPressOut={cancel}
-      style={[s.button, s.hold, { borderColor: color }, style]}
+      style={[s.button, s.hold, { borderColor: color, backgroundColor: color + '1F' }, style]}
     >
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: color, width }]} />
-      <Text style={[s.buttonText, { color: colors.paper }]}>{isHolding ? holdingTitle : title}</Text>
+      <Text style={[s.buttonText, { color: isHolding ? '#FFFFFF' : color }]}>{isHolding ? holdingTitle : title}</Text>
     </Pressable>
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => ({
+  card: {
+    backgroundColor: colors.asphalt,
+    borderRadius: radius.lg,
+    ...(scheme() === 'light'
+      ? { shadowColor: '#101C36', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 3 }
+      : { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.kerb }),
+  },
   valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
-  value: { color: colors.paper, fontFamily: fonts.num, fontVariant: ['tabular-nums'] },
+  value: { color: colors.paper, fontFamily: fonts.num, fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
   unit: { color: colors.fog, fontFamily: fonts.numMedium },
   label: { color: colors.fog, fontFamily: fonts.body, fontSize: type.caption, marginTop: 2 },
   hairline: { height: StyleSheet.hairlineWidth, backgroundColor: colors.kerb },
-  title: { color: colors.paper, fontFamily: fonts.numBold, fontSize: 40, lineHeight: 44 },
+  title: { color: colors.paper, fontFamily: fonts.numBold, fontSize: 34, lineHeight: 40, letterSpacing: -0.8 },
   defRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
   defLabel: { color: colors.paper, fontFamily: fonts.bodyMedium, fontSize: type.body },
   defDetail: { color: colors.fog, fontFamily: fonts.body, fontSize: type.caption, marginTop: 2 },
-  defValue: { color: colors.paper, fontFamily: fonts.num, fontSize: 24, fontVariant: ['tabular-nums'] },
+  defValue: { color: colors.paper, fontFamily: fonts.num, fontSize: 20, fontVariant: ['tabular-nums'] },
   button: {
-    height: 60,
-    borderRadius: 30,
+    height: 58,
+    borderRadius: radius.pill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -227,12 +277,17 @@ const s = StyleSheet.create({
     paddingHorizontal: 24,
     overflow: 'hidden',
   },
-  buttonPrimary: { backgroundColor: colors.paper },
-  buttonQuiet: { borderWidth: 1, borderColor: colors.kerb },
+  buttonPrimary: { backgroundColor: colors.accent },
+  buttonQuiet: { backgroundColor: colors.surface2 },
   hold: { borderWidth: 1.5 },
-  seg: { flexDirection: 'row', backgroundColor: colors.asphalt, borderRadius: 999, padding: 4 },
-  segItem: { flex: 1, height: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  segOn: { backgroundColor: colors.paper },
-  segText: { fontFamily: fonts.bodySemi, fontSize: 16 },
+  seg: { flexDirection: 'row', backgroundColor: colors.surface2, borderRadius: radius.pill, padding: 4 },
+  segItem: { flex: 1, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  segOn: {
+    backgroundColor: colors.asphalt,
+    ...(scheme() === 'light'
+      ? { shadowColor: '#101C36', shadowOpacity: 0.1, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 }
+      : {}),
+  },
+  segText: { fontFamily: fonts.bodySemi, fontSize: 15 },
   buttonText: { fontFamily: fonts.bodySemi, fontSize: 17 },
-});
+}));

@@ -1,44 +1,49 @@
-import { Barlow_400Regular } from '@expo-google-fonts/barlow/400Regular';
-import { Barlow_500Medium } from '@expo-google-fonts/barlow/500Medium';
-import { Barlow_600SemiBold } from '@expo-google-fonts/barlow/600SemiBold';
-import { BarlowCondensed_500Medium } from '@expo-google-fonts/barlow-condensed/500Medium';
-import { BarlowCondensed_600SemiBold } from '@expo-google-fonts/barlow-condensed/600SemiBold';
-import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
+import { Manrope_400Regular } from '@expo-google-fonts/manrope/400Regular';
+import { Manrope_500Medium } from '@expo-google-fonts/manrope/500Medium';
+import { Manrope_600SemiBold } from '@expo-google-fonts/manrope/600SemiBold';
+import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
+import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
 import { useFonts } from 'expo-font';
-import { DarkTheme, SplashScreen, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useColorScheme } from 'react-native';
 
 import { getDb } from '@/lib/db';
 import { loadPlan } from '@/lib/navigate';
 import { loadSettings } from '@/lib/settings';
 // Importing the tracker also registers the background GPS task before any screen renders.
 import { reconcileRide } from '@/lib/tracker';
-import { colors, fonts } from '@/theme';
+import { colors, fonts, setScheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
 
-const theme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    primary: colors.paper,
-    background: colors.ink,
-    card: colors.ink,
-    text: colors.paper,
-    border: colors.kerb,
-  },
-};
-
 export default function RootLayout() {
   const [loaded] = useFonts({
-    Barlow_400Regular,
-    Barlow_500Medium,
-    Barlow_600SemiBold,
-    BarlowCondensed_500Medium,
-    BarlowCondensed_600SemiBold,
-    BarlowCondensed_700Bold,
+    Manrope_400Regular,
+    Manrope_500Medium,
+    Manrope_600SemiBold,
+    Manrope_700Bold,
+    Manrope_800ExtraBold,
   });
+
+  // Day or night follows the phone. The whole app is redrawn when it changes.
+  const dark = useColorScheme() !== 'light';
+  setScheme(dark ? 'dark' : 'light');
+  const theme = useMemo(() => {
+    const base = dark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: colors.paper,
+        background: colors.ink,
+        card: colors.ink,
+        text: colors.paper,
+        border: colors.kerb,
+      },
+    };
+  }, [dark]);
 
   const [ready, setReady] = useState(false);
 
@@ -57,8 +62,9 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={theme}>
-      <StatusBar style="light" />
+      <StatusBar style={dark ? 'light' : 'dark'} />
       <Stack
+        key={dark ? 'night' : 'day'}
         screenOptions={{
           headerStyle: { backgroundColor: colors.ink },
           headerTintColor: colors.paper,

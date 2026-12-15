@@ -1,8 +1,8 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { MARK_PATHS, MARK_VIEWBOX } from '@/brand/logo';
-import { colors, fonts } from '@/theme';
+import { colors, fonts, themed } from '@/theme';
 
 export function Mark({ size = 28, color = colors.paper }: { size?: number; color?: string }) {
   return (
@@ -24,7 +24,7 @@ export function Lockup() {
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   name: { color: colors.paper, fontFamily: fonts.numBold, fontSize: 24, letterSpacing: 0.5 },
-});
+}));

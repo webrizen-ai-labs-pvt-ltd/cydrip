@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Linking, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Rect, Text as SvgText } from 'react-native-svg';
 
@@ -12,7 +12,7 @@ import { listRides, Ride } from '@/lib/db';
 import { fmtDate, fmtDurationShort, fmtKm, fmtPace, fmtSpeed } from '@/lib/format';
 import { getWeightKg, setWeightKg } from '@/lib/settings';
 import { DAY, startOfWeek } from '@/lib/week';
-import { colors, fonts, space, type } from '@/theme';
+import { colors, fonts, space, type, themed } from '@/theme';
 
 /** Consecutive days with a ride, counting back from today (or yesterday). */
 function streak(rides: Ride[], now: number) {
@@ -238,7 +238,7 @@ export default function StatsScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.ink },
   content: { padding: space.lg, gap: space.xl, paddingBottom: space.xl * 2 },
   kicker: { color: colors.fog, fontFamily: fonts.bodyMedium, fontSize: type.body },
@@ -264,4 +264,4 @@ const s = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
   },
-});
+}));

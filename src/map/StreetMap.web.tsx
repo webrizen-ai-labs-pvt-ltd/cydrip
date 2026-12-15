@@ -9,18 +9,18 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ARROW_PATH } from '@/brand/logo';
 import { addRoadFeatures, ROAD_LAYERS } from '@/lib/roads';
-import { colors, fonts } from '@/theme';
+import { colors, fonts, themed } from '@/theme';
 import { DEST_PIN_SVG } from './DestPin';
 import {
   ATTRIBUTION,
   FOLLOW,
   FOLLOW_AT,
   leadPoint,
-  MAP_STYLE,
-  PLAN_LINE,
-  ROUTE_GLOW,
+  mapStyle,
+  planLine,
+  routeGlow,
   ROUTE_LAYOUT,
-  ROUTE_LINE,
+  routeLine,
   routeGeoJSON,
   trackBounds,
 } from './style';
@@ -41,7 +41,7 @@ export function StreetMap({ track, plan, follow, overview, interactive = false, 
     if (!container.current) return;
     const map = new MapLibreMap({
       container: container.current,
-      style: MAP_STYLE as never, // same spec, typed by the native package
+      style: mapStyle() as never, // same spec, typed by the native package
       interactive,
       attributionControl: false,
       center: follow ? [follow.lon, follow.lat] : [0, 0],
@@ -51,10 +51,10 @@ export function StreetMap({ track, plan, follow, overview, interactive = false, 
     });
     map.on('load', () => {
       map.addSource('plan', { type: 'geojson', data: routeGeoJSON([]) });
-      map.addLayer({ id: 'plan-line', type: 'line', source: 'plan', layout: ROUTE_LAYOUT, paint: PLAN_LINE as never });
+      map.addLayer({ id: 'plan-line', type: 'line', source: 'plan', layout: ROUTE_LAYOUT, paint: planLine() as never });
       map.addSource('route', { type: 'geojson', data: routeGeoJSON([]) });
-      map.addLayer({ id: 'route-glow', type: 'line', source: 'route', layout: ROUTE_LAYOUT, paint: ROUTE_GLOW as never });
-      map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: ROUTE_LAYOUT, paint: ROUTE_LINE as never });
+      map.addLayer({ id: 'route-glow', type: 'line', source: 'route', layout: ROUTE_LAYOUT, paint: routeGlow() as never });
+      map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: ROUTE_LAYOUT, paint: routeLine() as never });
       setLoaded(true);
     });
     mapRef.current = map;
@@ -173,8 +173,8 @@ export function StreetMap({ track, plan, follow, overview, interactive = false, 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   wrap: { flex: 1, alignSelf: 'stretch', minHeight: 160, backgroundColor: colors.ink, overflow: 'hidden' },
   dim: { backgroundColor: colors.ink, opacity: 0.45 },
   credit: { position: 'absolute', left: 8, bottom: 6, color: colors.fog, fontFamily: fonts.body, fontSize: 10, opacity: 0.8 },
-});
+}));

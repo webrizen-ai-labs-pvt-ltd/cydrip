@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { addRoadFeatures, ROAD_LAYERS } from '@/lib/roads';
-import { colors, fonts } from '@/theme';
+import { colors, fonts, themed } from '@/theme';
 import { DestPin } from './DestPin';
 import { YouArrow } from './YouArrow';
 import {
@@ -18,11 +18,11 @@ import {
   FOLLOW,
   FOLLOW_AT,
   leadPoint,
-  MAP_STYLE,
-  PLAN_LINE,
-  ROUTE_GLOW,
+  mapStyle,
+  planLine,
+  routeGlow,
   ROUTE_LAYOUT,
-  ROUTE_LINE,
+  routeLine,
   routeGeoJSON,
   trackBounds,
 } from './style';
@@ -35,6 +35,8 @@ export function NativeStreetMap({ track, plan, follow, overview, interactive = f
   const map = useRef<MapRef>(null);
   const lastQuery = useRef(0);
   const route = useMemo(() => routeGeoJSON(track), [track]);
+  // Built once: the app is redrawn from scratch when day turns to night.
+  const paint = useMemo(() => ({ style: mapStyle(), plan: planLine(), glow: routeGlow(), line: routeLine() }), []);
   const planned = useMemo(() => (plan && plan.length > 1 ? routeGeoJSON(plan) : null), [plan]);
   const dest = plan && plan.length > 1 ? plan[plan.length - 1] : null;
   const lat = follow?.lat;
@@ -90,7 +92,7 @@ export function NativeStreetMap({ track, plan, follow, overview, interactive = f
       <Map
         ref={map}
         style={StyleSheet.absoluteFill}
-        mapStyle={MAP_STYLE}
+        mapStyle={paint.style}
         dragPan={interactive}
         touchZoom={interactive}
         doubleTapZoom={interactive}
@@ -104,13 +106,13 @@ export function NativeStreetMap({ track, plan, follow, overview, interactive = f
         {camera ? <Camera {...camera} /> : null}
         {planned ? (
           <GeoJSONSource id="plan" data={planned}>
-            <Layer id="plan-line" type="line" layout={ROUTE_LAYOUT} paint={PLAN_LINE as never} />
+            <Layer id="plan-line" type="line" layout={ROUTE_LAYOUT} paint={paint.plan as never} />
           </GeoJSONSource>
         ) : null}
         {track.length > 1 ? (
           <GeoJSONSource id="route" data={route}>
-            <Layer id="route-glow" type="line" layout={ROUTE_LAYOUT} paint={ROUTE_GLOW as never} />
-            <Layer id="route-line" type="line" layout={ROUTE_LAYOUT} paint={ROUTE_LINE as never} />
+            <Layer id="route-glow" type="line" layout={ROUTE_LAYOUT} paint={paint.glow as never} />
+            <Layer id="route-line" type="line" layout={ROUTE_LAYOUT} paint={paint.line as never} />
           </GeoJSONSource>
         ) : null}
         {dest ? (
@@ -141,9 +143,9 @@ export function NativeStreetMap({ track, plan, follow, overview, interactive = f
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   wrap: { flex: 1, alignSelf: 'stretch', minHeight: 160, backgroundColor: colors.ink, overflow: 'hidden' },
   you: { position: 'absolute', width: ARROW, height: ARROW, alignItems: 'center', justifyContent: 'center' },
   dim: { backgroundColor: colors.ink, opacity: 0.45 },
   credit: { position: 'absolute', left: 8, bottom: 6, color: colors.fog, fontFamily: fonts.body, fontSize: 10, opacity: 0.8 },
-});
+}));

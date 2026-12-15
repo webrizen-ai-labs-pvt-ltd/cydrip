@@ -11,7 +11,7 @@ import { clearPlan, type Place, planRoute, searchPlaces, usePlan } from '@/lib/n
 import { distanceM, type LatLon } from '@/lib/route';
 import { getLastKind } from '@/lib/settings';
 import { useActiveRide } from '@/lib/tracker';
-import { colors, fonts, space, type } from '@/theme';
+import { colors, fonts, space, type, themed } from '@/theme';
 
 type Here = { pos: LatLon | null; problem: 'finding' | 'denied' | 'off' | null };
 
@@ -200,7 +200,7 @@ export default function DestinationScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.ink },
   searchWrap: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.md, justifyContent: 'center' },
   input: {
@@ -225,4 +225,4 @@ const s = StyleSheet.create({
   detail: { color: colors.fog, fontFamily: fonts.body, fontSize: 14, marginTop: 2 },
   away: { color: colors.fog, fontFamily: fonts.numMedium, fontSize: 17, fontVariant: ['tabular-nums'] },
   credit: { color: colors.fog, opacity: 0.7, fontFamily: fonts.body, fontSize: 11, textAlign: 'center', padding: space.sm },
-});
+}));

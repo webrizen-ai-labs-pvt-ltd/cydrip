@@ -8,7 +8,7 @@ import { Mark } from '@/components/Mark';
 import type { Ride } from '@/lib/db';
 import { avgSpeed, fmtDuration, fmtKm, fmtPace, fmtSpeed } from '@/lib/format';
 import { floorProjector, projectFlat, projectFloor, toPolyline } from '@/lib/projection';
-import { colors, fonts } from '@/theme';
+import { nightColors as colors, fonts } from '@/theme';
 
 export type SnapStyle = 'line' | 'poster' | 'floor' | 'sticker';
 export type SnapFormat = 'story' | 'square';

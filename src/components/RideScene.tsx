@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { setViewMode, useViewMode } from '@/lib/settings';
 import { MAP_AVAILABLE } from '@/map/available';
 import { StreetMap } from '@/map/StreetMap';
-import { colors, fonts } from '@/theme';
+import { colors, fonts, themed } from '@/theme';
 import { FlexRoadView } from './RoadView';
 
 /**
@@ -19,6 +19,7 @@ export function RideScene({
   dimmed,
   plan,
   overview,
+  toggleBottom = 12,
 }: {
   trail: [number, number][];
   position: { lat: number; lon: number } | null;
@@ -31,6 +32,8 @@ export function RideScene({
   plan?: [number, number][] | null;
   /** Show the whole planned route instead of chasing you. */
   overview?: boolean;
+  /** How far up from the bottom to put the map/simple switch, so it clears anything floating there. */
+  toggleBottom?: number;
 }) {
   const mode = useViewMode();
   const hasPlan = plan != null && plan.length > 1;
@@ -55,7 +58,7 @@ export function RideScene({
         accessibilityLabel={mode === 'map' ? 'Switch to simple view' : 'Switch to 3D map'}
         onPress={() => setViewMode(mode === 'map' ? 'simple' : 'map')}
         hitSlop={10}
-        style={({ pressed }) => [styles.toggle, { opacity: pressed ? 0.7 : 1 }]}
+        style={({ pressed }) => [styles.toggle, { bottom: toggleBottom, opacity: pressed ? 0.7 : 1 }]}
       >
         <Text style={styles.toggleText}>{mode === 'map' ? 'Simple view' : '3D map'}</Text>
       </Pressable>
@@ -64,18 +67,17 @@ export function RideScene({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   wrap: { flex: 1, minHeight: 160 },
   toggle: {
     position: 'absolute',
-    top: 12,
     right: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: colors.asphalt,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.kerb,
   },
-  toggleText: { color: colors.paper, fontFamily: fonts.bodyMedium, fontSize: 13 },
-});
+  toggleText: { color: colors.paper, fontFamily: fonts.bodySemi, fontSize: 13 },
+}));

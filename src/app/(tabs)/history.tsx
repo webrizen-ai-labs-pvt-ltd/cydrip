@@ -1,13 +1,13 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, SectionList, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RouteTrace } from '@/components/RouteTrace';
 import { Hairline, ScreenTitle } from '@/components/ui';
 import { listRides, parsePreview, Ride } from '@/lib/db';
 import { avgSpeed, fmtDate, fmtDurationShort, fmtKm, fmtPace, fmtTime } from '@/lib/format';
-import { colors, fonts, space, type } from '@/theme';
+import { colors, fonts, space, type, themed } from '@/theme';
 
 export default function RidesScreen() {
   const [rides, setRides] = useState<Ride[] | null>(null);
@@ -96,7 +96,7 @@ function RideRow({ ride }: { ride: Ride }) {
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.ink },
   list: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xl },
   sectionHead: {
@@ -117,4 +117,4 @@ const s = StyleSheet.create({
   empty: { paddingTop: space.xl, gap: space.sm },
   emptyTitle: { color: colors.paper, fontFamily: fonts.bodySemi, fontSize: type.title },
   emptyBody: { color: colors.fog, fontFamily: fonts.body, fontSize: type.body, lineHeight: 22 },
-});
+}));

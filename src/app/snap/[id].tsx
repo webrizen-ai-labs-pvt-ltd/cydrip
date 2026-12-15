@@ -9,7 +9,7 @@ import { CARD_W, cardHeight, SNAP_STYLES, SnapCard, SnapFormat, SnapStyle } from
 import { Button, Segmented } from '@/components/ui';
 import { getPoints, getRide, Ride } from '@/lib/db';
 import { captureCard, saveImage, shareImage, SnapUnavailableError } from '@/lib/snapExport';
-import { colors, fonts, space } from '@/theme';
+import { colors, fonts, space, themed } from '@/theme';
 
 export default function SnapScreen() {
   const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
@@ -146,7 +146,7 @@ export default function SnapScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.ink },
   header: {
     flexDirection: 'row',
@@ -180,4 +180,4 @@ const s = StyleSheet.create({
   chipOn: { backgroundColor: colors.paper, borderColor: colors.paper },
   chipText: { fontFamily: fonts.bodySemi, fontSize: 15 },
   actions: { flexDirection: 'row', gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.md },
-});
+}));
